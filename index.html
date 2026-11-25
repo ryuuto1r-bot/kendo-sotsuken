@@ -16817,8 +16817,14 @@ service cloud.firestore {
                 }
             }
             
-            if (!results.poseLandmarks || visibilityOf(results.poseLandmarks[16]) < 0.35) {
-                resetRealtimeTracking('人体を検出中');
+            const wrist = results.poseLandmarks?.[16];
+            if (!wrist || !Number.isFinite(wrist.x) || !Number.isFinite(wrist.y) || visibilityOf(wrist) < 0.35) {
+                const partialPose = isHandSwingMode() && results.poseLandmarks?.some(isVisibleSkeletonPoint)
+                    ? clonePoseSnapshot(results.poseLandmarks) : null;
+                resetRealtimeTracking(partialPose ? '右手首を映してください' : '人体を検出中');
+                // 表示専用。手首を見失ったフレームは計測や角度計算に渡さない。
+                AppState.livePartialPose = partialPose;
+                if (partialPose) drawNormalizedSkeleton(canvasCtx, partialPose, canvasElement.width, canvasElement.height);
                 if (Params.signalMode && !AppState.reactionSoundTesting) {
                     pauseReactionTrial('右肩・肘・手首を映してください');
                 }
@@ -16847,12 +16853,17 @@ service cloud.firestore {
             AppState.aiFrameCount += 1;
             trackRollingFrameTime(AppState.aiFrameTimes, frameTimeMs);
             
-            drawConnectors(canvasCtx, results.poseLandmarks, POSE_CONNECTIONS, {color: 'rgba(255,255,255,0.4)', lineWidth: 2});
-            drawLandmarks(canvasCtx, results.poseLandmarks, {color: '#3b82f6', lineWidth: 1, radius: 3});
+            AppState.livePartialPose = null;
+            if (isHandSwingMode()) {
+                drawNormalizedSkeleton(canvasCtx, results.poseLandmarks, canvasElement.width, canvasElement.height);
+            } else {
+                drawConnectors(canvasCtx, results.poseLandmarks, POSE_CONNECTIONS, {color: 'rgba(255,255,255,0.4)', lineWidth: 2});
+                drawLandmarks(canvasCtx, results.poseLandmarks, {color: '#3b82f6', lineWidth: 1, radius: 3});
+            }
             
             const lm = results.poseLandmarks;
             const worldLm = results.poseWorldLandmarks || [];
-            AppState.currentPoseSnapshot = lm.map(p => ({ x: p.x, y: p.y, z: p.z || 0, visibility: p.visibility ?? 1 }));
+            AppState.currentPoseSnapshot = clonePoseSnapshot(lm);
             AppState.lastPoseFrameTimeMs = frameTimeMs;
             const nose = lm[0], rShoulder = lm[12], lShoulder = lm[11], rElbow = lm[14], lElbow = lm[13], rWrist = lm[16], lWrist = lm[15];
             const lHip = lm[23], rHip = lm[24], rHeel = lm[30], lHeel = lm[29];
@@ -17374,10 +17385,14 @@ service cloud.firestore {
 
         function drawStablePoseOverlay(message = '') {
             const lm = AppState.currentPoseSnapshot;
-            const fresh = lm && performance.now() - Number(AppState.lastPoseResultAt || 0) <= 250;
-            if (fresh) {
-                drawConnectors(canvasCtx, lm, POSE_CONNECTIONS, {color: 'rgba(226,232,240,0.58)', lineWidth: Math.max(2, canvasElement.width * 0.002)});
-                drawLandmarks(canvasCtx, lm, {color: '#38bdf8', lineWidth: 1, radius: Math.max(2.5, canvasElement.width * 0.0028)});
+            const fresh = performance.now() - Number(AppState.lastPoseResultAt || 0) <= 250;
+            if (fresh && lm) {
+                if (isHandSwingMode()) {
+                    drawNormalizedSkeleton(canvasCtx, lm, canvasElement.width, canvasElement.height);
+                } else {
+                    drawConnectors(canvasCtx, lm, POSE_CONNECTIONS, {color: 'rgba(226,232,240,0.58)', lineWidth: Math.max(2, canvasElement.width * 0.002)});
+                    drawLandmarks(canvasCtx, lm, {color: '#38bdf8', lineWidth: 1, radius: Math.max(2.5, canvasElement.width * 0.0028)});
+                }
                 if (AppState.wristTrace && AppState.wristTrace.length > 1) {
                     canvasCtx.save();
                     canvasCtx.lineCap = 'round';
@@ -17394,6 +17409,9 @@ service cloud.firestore {
                 drawGuideLines();
                 drawAngleOverlay(lm, normalizedOverlayValues());
             } else {
+                if (fresh && isHandSwingMode() && AppState.livePartialPose) {
+                    drawNormalizedSkeleton(canvasCtx, AppState.livePartialPose, canvasElement.width, canvasElement.height);
+                }
                 drawGuideLines();
             }
             if (message) {
@@ -17434,7 +17452,6 @@ service cloud.firestore {
             const modelComplexity = lightweightLegacy ? 0 : 1;
             await ensureLegacyPoseLibrary();
             const instance = new Pose({locateFile: (file) => `./vendor/mediapipe/pose/${file}`});
-            pose = instance;
             instance.setOptions({
                 modelComplexity,
                 smoothLandmarks: true, 
@@ -17447,6 +17464,15 @@ service cloud.firestore {
                 if (pose !== instance || !isCurrentLivePoseRequest(request)) return;
                 onResults({ ...results, liveRequest: request });
             });
+            // Do not charge the initial model download and WASM startup to the first camera frame.
+            const initialization = instance.initialize();
+            try {
+                await withTimeout(initialization, 90000, 'Legacy Pose initialization');
+            } catch (err) {
+                Promise.resolve(initialization).catch(() => {}).then(() => instance.close()).catch(() => {});
+                throw err;
+            }
+            pose = instance;
             AppState.legacyPoseCreatedAt = performance.now();
             AppState.poseEngine = legacyPoseModelLabel(modelComplexity);
             if (!AppState.landmarkerDiag || AppState.landmarkerDiag === 'Tasks確認中') {
@@ -17709,6 +17735,7 @@ service cloud.firestore {
             AppState.wristTrace = [];
             AppState.swingPxToMeters = 0;
             AppState.currentPoseSnapshot = null;
+            AppState.livePartialPose = null;
             AppState.modelPoseSnapshot = null;
             AppState.modelWorldPoseSnapshot = null;
             AppState.modelTapePointSnapshot = null;
@@ -19424,6 +19451,10 @@ service cloud.firestore {
             };
         }
 
+        function isVisibleSkeletonPoint(point) {
+            return point && Number.isFinite(point.x) && Number.isFinite(point.y) && visibilityOf(point) >= 0.35;
+        }
+
         function drawNormalizedSkeleton(ctx, landmarks, width, height, color = '#38bdf8') {
             if (!landmarks) return;
             ctx.save();
@@ -19435,10 +19466,10 @@ service cloud.firestore {
             ctx.shadowColor = 'rgba(2, 6, 23, 0.45)';
             ctx.shadowBlur = Math.max(4, width * 0.002);
             ctx.strokeStyle = color;
-            POSE_CONNECTIONS.forEach(([a, b]) => {
+            (window.POSE_CONNECTIONS || MODEL_BONE_PAIRS).forEach(([a, b]) => {
                 const pa = landmarks[a];
                 const pb = landmarks[b];
-                if (!pa || !pb || visibilityOf(pa) < 0.35 || visibilityOf(pb) < 0.35) return;
+                if (!isVisibleSkeletonPoint(pa) || !isVisibleSkeletonPoint(pb)) return;
                 ctx.beginPath();
                 ctx.moveTo(pa.x * width, pa.y * height);
                 ctx.lineTo(pb.x * width, pb.y * height);
@@ -19447,7 +19478,7 @@ service cloud.firestore {
             ctx.shadowBlur = 0;
             ctx.fillStyle = '#facc15';
             landmarks.forEach(point => {
-                if (visibilityOf(point) < 0.35) return;
+                if (!isVisibleSkeletonPoint(point)) return;
                 ctx.beginPath();
                 ctx.arc(point.x * width, point.y * height, Math.max(4, width * 0.0065), 0, Math.PI * 2);
                 ctx.fill();
