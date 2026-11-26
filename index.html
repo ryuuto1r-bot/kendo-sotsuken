@@ -7215,8 +7215,8 @@ service cloud.firestore {
                     <label class="block font-bold text-slate-700">色の許容幅 <span id="videoTapeToleranceValue" class="font-mono-num text-lime-700">24°</span>
                         <input id="videoTapeToleranceSlider" type="range" min="10" max="44" step="1" value="24" class="w-full accent-lime-600 mt-1">
                     </label>
-                    <label class="block font-bold text-slate-700">彩度の下限 <span id="videoTapeSaturationValue" class="font-mono-num text-lime-700">55%</span>（明度65%以上）
-                        <input id="videoTapeSaturationSlider" type="range" min="0.55" max="0.90" step="0.01" value="0.55" class="w-full accent-lime-600 mt-1">
+                    <label class="block font-bold text-slate-700">彩度の下限 <span id="videoTapeSaturationValue" class="font-mono-num text-lime-700">35%</span>（明度65%以上）
+                        <input id="videoTapeSaturationSlider" type="range" min="0.35" max="0.90" step="0.01" value="0.35" class="w-full accent-lime-600 mt-1">
                     </label>
                     <label class="block font-bold text-slate-700">最小検出量 <span id="videoTapeMinPixelsValue" class="font-mono-num text-lime-700">8</span>
                         <input id="videoTapeMinPixelsSlider" type="range" min="4" max="40" step="1" value="8" class="w-full accent-lime-600 mt-1">
@@ -8077,7 +8077,7 @@ service cloud.firestore {
             shinaiExtension: 2.4,
             tipRoiRatio: 0.12,
             tapeHueTolerance: 24,
-            tapeSaturationMin: 0.55,
+            tapeSaturationMin: 0.35,
             tapeValueMin: 0.65,
             tapeMinPixels: 8,
             tapeRoiVisible: true,
@@ -9145,7 +9145,7 @@ service cloud.firestore {
             Params.shinaiExtension = 2.4;
             Params.tipRoiRatio = 0.12;
             Params.tapeHueTolerance = 24;
-            Params.tapeSaturationMin = 0.55;
+            Params.tapeSaturationMin = 0.35;
             Params.tapeValueMin = 0.65;
             Params.tapeMinPixels = 8;
             Params.tapeRoiVisible = true;
@@ -9242,7 +9242,7 @@ service cloud.firestore {
             if (videoShinaiTrackingMode) videoShinaiTrackingMode.value = Params.shinaiTrackingMode;
             if (videoTapeRoi) { videoTapeRoi.value = Params.tipRoiRatio; safeText('videoTapeRoiValue', `${Math.round(Params.tipRoiRatio * 100)}%`); }
             if (videoTapeTolerance) { videoTapeTolerance.value = Params.tapeHueTolerance; safeText('videoTapeToleranceValue', `${Params.tapeHueTolerance}°`); }
-            if (videoTapeSaturation) { videoTapeSaturation.value = Params.tapeSaturationMin; safeText('videoTapeSaturationValue', `${Math.round(Params.tapeSaturationMin * 100)}%`); }
+            if (videoTapeSaturation) { videoTapeSaturation.min = 0.35; videoTapeSaturation.value = Params.tapeSaturationMin; safeText('videoTapeSaturationValue', `${Math.round(Params.tapeSaturationMin * 100)}%`); }
             if (videoTapeMinPixels) { videoTapeMinPixels.value = Params.tapeMinPixels; safeText('videoTapeMinPixelsValue', String(Params.tapeMinPixels)); }
             if (videoTapeRoiVisible) videoTapeRoiVisible.checked = true;
             if (videoShinaiExtension) { videoShinaiExtension.value = Params.shinaiExtension; safeText('videoShinaiExtensionValue', Params.shinaiExtension.toFixed(2)); }
@@ -13233,6 +13233,16 @@ service cloud.firestore {
             return Math.min(d, 360 - d);
         }
 
+        function setTrackingTapeColor(color) {
+            const floor = color === 'yellow' ? 0.35 : 0.55;
+            const oldFloor = Params.tapeColor === 'yellow' ? 0.35 : 0.55;
+            Params.tapeSaturationMin = Params.tapeSaturationMin === oldFloor ? floor : Math.max(floor, Params.tapeSaturationMin);
+            Params.tapeColor = color;
+            const slider = document.getElementById('videoTapeSaturationSlider');
+            if (slider) { slider.min = floor; slider.value = Params.tapeSaturationMin; }
+            safeText('videoTapeSaturationValue', `${Math.round(Params.tapeSaturationMin * 100)}%`);
+        }
+
         function detectTapeInCanvas(scanCtx, w, h, centerX, centerY, radius, color) {
             const x0 = clamp(Math.floor(centerX - radius), 0, w - 1);
             const y0 = clamp(Math.floor(centerY - radius), 0, h - 1);
@@ -13280,11 +13290,14 @@ service cloud.firestore {
             const areaScale = scale * scale;
             const hue = getTapeHue(Params.tapeColor);
             const tolerance = clamp(Number(Params.tapeHueTolerance || 24), 8, 60);
-            const saturation = Math.max(0.55, Number(Params.tapeSaturationMin || 0));
+            const yellow = Params.tapeColor === 'yellow';
+            const saturation = Math.max(yellow ? 0.35 : 0.55, Number(Params.tapeSaturationMin || 0));
             const brightness = Math.max(0.65, Number(Params.tapeValueMin || 0));
             for (let i = 0; i < mask.length; i++) {
                 const hsv = hsvFromRgb(pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2]);
-                if (hsv.s >= saturation && hsv.v >= brightness && hueDistance(hsv.h, hue) <= tolerance) mask[i] = 1;
+                const matchesHue = yellow ? hsv.h >= 60 - tolerance * 0.625 && hsv.h <= 60 + tolerance
+                    : hueDistance(hsv.h, hue) <= tolerance;
+                if (matchesHue && hsv.s >= saturation && hsv.v >= brightness) mask[i] = 1;
             }
             const fresh = previous?.source === 'tape' && Number.isFinite(previous.timeMs)
                 && timeMs > previous.timeMs && timeMs - previous.timeMs <= 65;
@@ -13296,12 +13309,13 @@ service cloud.firestore {
             // 背景の同色画素とテープを一括平均せず、連結した色領域ごとに評価する。
             for (let i = 0; i < mask.length; i++) {
                 if (!mask[i]) continue;
-                let head = 0, tail = 1, count = 0, sx = 0, sy = 0;
+                let head = 0, tail = 1, count = 0, sx = 0, sy = 0, chroma = 0;
                 let x0 = width, y0 = height, x1 = 0, y1 = 0;
                 queue[0] = i; mask[i] = 0;
                 while (head < tail) {
                     const n = queue[head++], y = Math.floor(n / width), x = n - y * width;
                     count++; sx += x; sy += y;
+                    if (yellow) chroma += Math.max(pixels[n*4], pixels[n*4+1]) - pixels[n*4+2];
                     x0 = Math.min(x0, x); x1 = Math.max(x1, x);
                     y0 = Math.min(y0, y); y1 = Math.max(y1, y);
                     for (let dy = -1; dy <= 1; dy++) {
@@ -13317,11 +13331,19 @@ service cloud.firestore {
                     || count > 1200 * areaScale || x1 - x0 > 70 * scale || y1 - y0 > 70 * scale
                     || x0 === 0 || y0 === 0 || x1 === width - 1 || y1 === height - 1) continue;
                 const x = sx / count, y = sy / count;
+                const bw = x1-x0+1, bh = y1-y0+1, fill = count/(bw*bh);
+                if (yellow && (fill < 0.23 || Math.max(bw,bh) > 10*Math.min(bw,bh) ||
+                    count < width*height*0.000025 || count > width*height*0.002)) continue;
+                if (yellow && wrist && Number(wrist.visibility ?? 1) >= 0.35) {
+                    const d = Math.hypot(x-wrist.x*width, y-wrist.y*height);
+                    if (d < Math.min(width,height)*0.04 || d > Math.max(width,height)*0.65) continue;
+                }
                 if (wrist && Math.hypot(x - wrist.x * width, y - wrist.y * height) > Math.max(width, height) * 0.85) continue;
                 const distance = fresh ? Math.hypot(x - predictedX, y - predictedY) : 0;
                 if (fresh && distance > Math.max(35, dt * 2.88) * scale) continue;
                 candidates.push({ x, y, count, quality: Math.min(1, count / (60 * areaScale)),
-                    score: Math.min(count / areaScale, 150) - distance * 3 / scale });
+                    score: yellow ? (chroma/count/16)*Math.sqrt(count*fill/areaScale)/(1+distance/(20*scale))
+                        : Math.min(count / areaScale, 150) - distance * 3 / scale });
             }
             candidates.sort((a, b) => b.score - a.score);
             const best = candidates[0];
@@ -25706,7 +25728,7 @@ service cloud.firestore {
         if (printVideoReportBtn) printVideoReportBtn.addEventListener('click', printVideoAnalysisReport);
         const videoTapeColorSelect = document.getElementById('videoTapeColorSelect');
         if (videoTapeColorSelect) videoTapeColorSelect.addEventListener('change', e => {
-            Params.tapeColor = e.target.value;
+            setTrackingTapeColor(e.target.value);
             const globalTape = document.getElementById('paramTapeColor');
             if (globalTape) globalTape.value = e.target.value;
             updateVideoTapeQualityStatus();
@@ -26178,7 +26200,7 @@ service cloud.firestore {
 
         const elTapeColor = document.getElementById('paramTapeColor');
         if (elTapeColor) elTapeColor.addEventListener('change', e=>{
-            Params.tapeColor = e.target.value;
+            setTrackingTapeColor(e.target.value);
             if (videoTapeColorSelect) videoTapeColorSelect.value = e.target.value;
             updateVideoTapeQualityStatus();
         });
