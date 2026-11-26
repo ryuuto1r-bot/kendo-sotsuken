@@ -5921,7 +5921,7 @@
 		                    <div class="flex items-center gap-2 mb-2"><i class="fa-solid fa-stopwatch text-indigo-500"></i><h3 class="font-bold text-slate-700">打突時間の定義</h3></div>
 		                    <div class="space-y-2 text-xs text-slate-700">
                         <p id="realtimeTimingStartDefinition"><span class="font-bold text-slate-900">開始:</span> 最高速度の3%以上の動きが約12.5 ms続く区間の先頭</p>
-                        <p id="realtimeTimingEndDefinition"><span class="font-bold text-slate-900">終了:</span> ピーク後の低速・反転候補から50 msの停止・戻りを確認</p>
+                        <p id="realtimeTimingEndDefinition"><span class="font-bold text-slate-900">終了:</span> ピーク後に初めて実効fpsに応じた速度閾値以下となったコマ</p>
 	                        <div class="grid grid-cols-3 gap-2 text-center">
 	                            <div class="bg-slate-50 rounded border p-2"><span class="text-slate-500">開始</span><div id="timingStartStatus" class="font-bold">待機</div></div>
 	                            <div class="bg-slate-50 rounded border p-2"><span class="text-slate-500">最高速</span><div id="timingPeakStatus" class="font-bold">---</div></div>
@@ -6669,7 +6669,7 @@ service cloud.firestore {
                     <div class="mt-3 grid grid-cols-1 md:grid-cols-4 gap-2">
 	                        <div class="rounded-lg border border-blue-100 bg-blue-50 p-2"><span class="font-black text-blue-700">開始</span><p id="videoTimingStartDefinition" class="mt-1">最高速度の3%以上の動きが約12.5 ms続く区間の先頭。</p></div>
 	                        <div class="rounded-lg border border-amber-100 bg-amber-50 p-2"><span class="font-black text-amber-700">ピーク</span><p id="videoTimingPeakDefinition" class="mt-1">竹刀先端の移動速度が最大になったフレーム。</p></div>
-	                        <div class="rounded-lg border border-red-100 bg-red-50 p-2"><span class="font-black text-red-700">終了</span><p id="videoTimingEndDefinition" class="mt-1">ピーク後の低速・反転候補から50 msの停止・戻りを確認。</p></div>
+	                        <div class="rounded-lg border border-red-100 bg-red-50 p-2"><span class="font-black text-red-700">終了</span><p id="videoTimingEndDefinition" class="mt-1">ピーク後に初めて実効fpsに応じた速度閾値以下となったコマ。</p></div>
                         <div class="rounded-lg border border-emerald-100 bg-emerald-50 p-2"><span class="font-black text-emerald-700">正式値</span><p class="mt-1">開始/終了を1コマ単位で補正し、確定した範囲の時間と角度。</p></div>
                     </div>
                 </div>
@@ -7559,6 +7559,11 @@ service cloud.firestore {
                             振り下ろし
                         </button>
                     </div>
+                    <label class="block mt-3 text-xs font-bold text-slate-700">竹刀の終了閾値（次の解析から）
+                        <select id="tapeEndModeSelect" class="mt-1 w-full rounded border border-slate-200 bg-white px-3 py-2">
+                            <option value="fps">実効fpsに合わせる（標準）</option><option value="fixed">全fpsで2.5%（比較用）</option>
+                        </select>
+                    </label>
                     <p id="strikeTimingModeHelp" class="mt-3 text-xs font-bold leading-relaxed text-slate-600">下の構えから竹刀が動き始めた時点 → 振り下ろし終了</p>
                 </div>
 
@@ -9355,7 +9360,7 @@ service cloud.firestore {
                 : '<span class="font-bold text-slate-900">開始:</span> 最高速度の3%以上の動きが約12.5 ms続く区間の先頭（計測モードに対応）';
             if (realtimeEnd) realtimeEnd.innerHTML = enabled
                 ? '<span class="font-bold text-slate-900">終了:</span> 右手首速度のピーク後、速度低下を2フレーム確認した最初の時刻'
-                : '<span class="font-bold text-slate-900">終了:</span> ピーク後の低速・反転候補から50 msの停止・戻りを確認';
+                : '<span class="font-bold text-slate-900">終了:</span> ピーク後に初めて実効fpsに応じた速度閾値以下となったコマ';
             if (realtimeSource) realtimeSource.textContent = enabled
                 ? '手の素振りモードでは竹刀検出を行わず、右手首の姿勢信頼度と速度系列を使用します。'
                 : '竹刀先端の位置を記録し、動作後に動画解析と共通の速度波形・判定条件で打突時間を確定します。';
@@ -9368,7 +9373,7 @@ service cloud.firestore {
                 : '竹刀先端の移動速度が最大になったフレーム。');
             safeText('videoTimingEndDefinition', enabled
                 ? '右手首速度のピーク後、速度が十分に低下した最初のフレーム。'
-                : `ピーク後2.5%以下、または低fpsで明確に反転した候補から、${VIDEO_TAPE_RULE.pathMs} msの停止・戻りを確認。`);
+                : `ピーク後に初めて閾値以下となったコマ（${tapeEndLabel(AppState.videoAnalysis?.endProfile)}）。`);
 
             updateStrikeTimingModeUi();
             updateRealtimeMeasurementModeUi(!!Params.signalMode);
@@ -9433,10 +9438,22 @@ service cloud.firestore {
         }
 
         const VIDEO_TAPE_RULE = Object.freeze({
-            id: 'tip-path-duration-v2',
-            startRatio: 0.03, startMs: 12.5,
-            endRatio: 0.025, pathMs: 50, minTolerancePx: 2
+            id: 'tip-first-threshold-v3',
+            startRatio: 0.03, startMs: 12.5, endSearchMs: 450
         });
+
+        function tapeEndProfile(fps, mode = Params.tapeEndMode) {
+            // Allow normal capture-clock drift without extrapolating to untested rates.
+            const nominal = [30, 60, 120, 240].find(n => Math.abs(fps - n) <= n * 0.02) || null;
+            const fixed = mode === 'fixed';
+            const percent = fixed ? 2.5 : ({30: 9.8, 60: 6, 120: 3.5}[nominal] || 2.5);
+            return { effectiveFps: fps, nominalFps: nominal, percent, mode: fixed ? 'fixed' : 'fps' };
+        }
+
+        function tapeEndLabel(profile) {
+            if (!profile) return Params.tapeEndMode === 'fixed' ? '全fps 2.5%' : '30 fps: 9.8%／60 fps: 6%／120 fps: 3.5%／その他: 2.5%';
+            return `実効${profile.effectiveFps.toFixed(1)} fps・${profile.percent}%${profile.mode === 'fixed' ? '（固定）' : !profile.nominalFps ? '（補正対象外）' : ''}`;
+        }
 
         function usesSharedTapeTiming() {
             return !isHandSwingMode() && !Params.tsukiMode;
@@ -9445,7 +9462,7 @@ service cloud.firestore {
         function appendRealtimeTapeFrame(timeMs, landmarks = null, worldLandmarks = null, tapePoint = null, values = {}) {
             if (!usesSharedTapeTiming()) return;
             const width = canvasElement.width, height = canvasElement.height;
-            const key = [width, height, strikeTimingModeOf(), Params.shinaiTrackingMode, !!Params.signalMode].join(':');
+            const key = [width, height, strikeTimingModeOf(), Params.shinaiTrackingMode, !!Params.signalMode, Params.tapeEndMode].join(':');
             if (AppState.realtimeTapeBufferKey !== key) {
                 AppState.realtimeTapeFrames = [];
                 AppState.realtimeTapeBufferKey = key;
@@ -9473,7 +9490,7 @@ service cloud.firestore {
             const candidates = detectVideoStrikes(data, { timingOnly: true });
             const settledTail = videoFrameStepMs(data) < 10 ? 4 : 0;
             return candidates.find(strike => data.frames[strike.startFrame].timeMs > afterTimeMs
-                && strike.endPath?.confirmedFrame + settledTail < data.frames.length) || null;
+                && strike.endFrame + settledTail < data.frames.length) || null;
         }
 
         function processRealtimeTapeTiming(now) {
@@ -9492,7 +9509,7 @@ service cloud.firestore {
             if (!strike) {
                 const pending = data.rejectedStrikes?.find(item => frames[item.peakFrame]?.timeMs > boundary
                     && now - frames[item.peakFrame].timeMs < 750);
-                if (pending) setTimingStatus('動作確認中', 'ピーク検出', '終了候補後の軌跡を確認中');
+                if (pending) setTimingStatus('動作確認中', 'ピーク検出', '終了閾値を確認中');
                 else setTimingStatus('待機', '---', '---');
                 return;
             }
@@ -9517,7 +9534,7 @@ service cloud.firestore {
                 peakTapeSpeedMps: strike.peakSpeedMps, peakTapeOffsetMs: peak.timeMs - start.timeMs,
                 peakTipSpeedMps: tipMetrics?.peakSpeedMps, peakTipOffsetMs: tipMetrics?.peakOffsetMs,
                 startTimeMs: start.timeMs, peakTimeMs: peak.timeMs, endTimeMs: end.timeMs,
-                startConfirmationFrames: strike.startConfirmFrames, endConfirmationFrames: null, endPath: strike.endPath,
+                startConfirmationFrames: strike.startConfirmFrames, endConfirmationFrames: null, endProfile: strike.endProfile,
                 timingRule: VIDEO_TAPE_RULE.id, timingThresholds: strike.timingThresholds,
                 timingSignalSource: 'tape-displacement', angleCoordinateVersion: 'image-aspect-v1',
                 frameDtMs: videoFrameStepMs(data), tapeHitRate: hitRate, shinaiHitRate: hitRate,
@@ -9528,19 +9545,19 @@ service cloud.firestore {
                 angleQuality: end.angleQuality, viewQuality: end.viewQuality,
                 avgVisibility: segmentAverage(samples, 'poseConfidence'),
                 modelPose: end.landmarks, modelWorldPose: end.worldLandmarks, modelTapePoint: end.tapePoint,
-                endReason: '減速後の停止・戻りを50 ms確認',
+                endReason: 'ピーク後に終了閾値以下：' + tapeEndLabel(strike.endProfile),
                 measurementMethod: `${AppState.frameSyncMode} / 竹刀先端 / 動作後の共通区間判定`
             });
             if (saved) {
                 AppState.realtimeTapeLastEndMs = end.timeMs;
-                setTimingStatus('開始動作を確認', msLabel(peak.timeMs - start.timeMs), '終了後の軌跡を確認');
+                setTimingStatus('開始動作を確認', msLabel(peak.timeMs - start.timeMs), tapeEndLabel(strike.endProfile));
             }
         }
 
         function videoTapeRuleLabel(data = { videoTapeTimingRule: VIDEO_TAPE_RULE.id }) {
             if (data?.videoTapeTimingRule !== VIDEO_TAPE_RULE.id) return '';
             const rule = VIDEO_TAPE_RULE;
-            return `剣先のピーク速度比：開始 ${rule.startRatio * 100}%以上・約${rule.startMs} ms、終了 ${rule.endRatio * 100}%以下または低fpsの方向反転＋${rule.pathMs} msの軌跡確認`;
+            return `剣先のピーク速度比：開始 ${rule.startRatio * 100}%以上・約${rule.startMs} ms、終了はピーク後に初めて閾値以下（${tapeEndLabel(data.endProfile)}）`;
         }
 
         function strikeTimingMinimumMs(source = null) {
@@ -15069,12 +15086,12 @@ service cloud.firestore {
 
         // 補正下書きは解析定義と検出元が同じ場合だけ復元する。
         // 古い自動候補が新しい高精度解析を上書きしないよう、互換版を明示する。
-        const VIDEO_CORRECTION_DRAFT_VERSION = 'timing-v6-tip-path-20261126';
+        const VIDEO_CORRECTION_DRAFT_VERSION = 'timing-v7-fps-end';
 
         function videoCorrectionDraftContext(data = AppState.videoAnalysis) {
             return {
                 version: (data?.handSwingMode ?? isHandSwingMode()) || (data?.officialSpeedSource || Params.officialSpeedSource) !== 'tape'
-                    ? 'timing-v5-aspect-20261116' : VIDEO_CORRECTION_DRAFT_VERSION,
+                    ? 'timing-v5-aspect-20261116' : VIDEO_CORRECTION_DRAFT_VERSION + ':' + (data?.tapeEndMode || Params.tapeEndMode || 'fps'),
                 handSwingMode: !!(data?.handSwingMode ?? isHandSwingMode()),
                 strikeTimingMode: strikeTimingModeOf(data),
                 officialSpeedSource: data?.officialSpeedSource || Params.officialSpeedSource,
@@ -16472,7 +16489,7 @@ service cloud.firestore {
                 timestampFallbacks: realtimeValidation.timestampFallbacks,
                 startConfirmationFrames: metrics.startConfirmationFrames || Params.timingStartConsecutiveFrames,
                 endConfirmationFrames: metrics.timingRule ? null : (metrics.endConfirmationFrames || Params.timingEndConsecutiveFrames),
-                endPath: metrics.endPath || null,
+                endProfile: metrics.endProfile || null,
                 timingRule: metrics.timingRule || null,
                 timingThresholds: metrics.timingThresholds || null,
                 timingSignalSource: metrics.timingSignalSource || null,
@@ -16498,7 +16515,7 @@ service cloud.firestore {
                 modelAspect: videoElement.videoWidth / (videoElement.videoHeight || 1),
                 modelAngleValues: { rightAng: normalizedRightAng, torsoAng: normalizedTorsoAng, hasuji: handOnly ? null : normalizedHasuji },
                 strikeTimingMode: strikeTimingModeOf(),
-                timingDefinition: `${reactionMode ? `反応時間=音の出力時刻→${isHandSwingMode() ? '右手首' : '竹刀'}の動作開始。合計時間=音の出力時刻→振り下ろし終了。` : ''}開始基準=${strikeTimingModeDefinition()}。${metrics.timingRule ? '開始3%以上の動作と、終了候補後50 msの停止・戻りを確認。' : `開始・終了は${isHandSwingMode() ? '右手首速度' : '竹刀先端速度'}の連続判定と補間時刻を使用。`}`
+                timingDefinition: `${reactionMode ? `反応時間=音の出力時刻→${isHandSwingMode() ? '右手首' : '竹刀'}の動作開始。合計時間=音の出力時刻→振り下ろし終了。` : ''}開始基準=${strikeTimingModeDefinition()}。${metrics.timingRule ? '開始3%以上の動作を確認し、ピーク後に初めて閾値以下となったコマを終了とする（' + tapeEndLabel(metrics.endProfile) + '）。' : `開始・終了は${isHandSwingMode() ? '右手首速度' : '竹刀先端速度'}の連続判定と補間時刻を使用。`}`
             };
             const clipFrames = AppState.replayFrames.slice(-Math.max(36, Math.round((AppState.frameFps || Params.targetFps) * 2.4)));
             record.clipFrames = clipFrames;
@@ -21143,7 +21160,8 @@ service cloud.firestore {
             const endLimit = Math.min(frames.length - 1, Number(data.timingSearchEndFrame ?? frames.length - 1), peakFrame + maxForward);
             const activeFramesNeeded = Math.max(2, 1 + Math.ceil(VIDEO_TAPE_RULE.startMs * fps / 1000 - 0.02));
             const startThreshold = peakSpeed * VIDEO_TAPE_RULE.startRatio;
-            const endThreshold = peakSpeed * VIDEO_TAPE_RULE.endRatio;
+            const endProfile = tapeEndProfile(fps, data.tapeEndMode);
+            const endThreshold = peakSpeed * (endProfile.percent / 100);
 
             // 振りかぶり頂点では速度がいったん落ちるため、ピーク直前だけを
             // 逆探索すると頂点を開始と誤認する。活動区間を分け、下降区間の
@@ -21184,7 +21202,7 @@ service cloud.firestore {
                     ? '開始前の動きを確認できません' : '';
 
             let endFrame = Math.min(frames.length - 1, peakFrame + 1);
-            let endPath = null;
+            let endObserved = false;
             const width = Number(data.diagnostics?.width || data.width), height = Number(data.diagnostics?.height || data.height);
             const point = i => {
                 const f = frames[i], p = f?.tapePoint;
@@ -21220,61 +21238,21 @@ service cloud.firestore {
                     startFrame=j; startDetection='observed-tip-reversal'; timingIssue=''; break;
                 }
             }
-            // Estimate local tracking wander from the most recent quiet pre-start segment.
-            let quiet = [], tolerance = Math.max(1, VIDEO_TAPE_RULE.minTolerancePx * Math.max(width,height) / 1920), toleranceSource = 'pixel-floor';
-            for (let j = startFrame - 1; j >= baselineStart && frames[startFrame].timeMs - frames[j].timeMs <= 500; j--) {
-                const p = point(j);
-                if (!p || !Number.isFinite(speeds[j]) || speeds[j] > endThreshold) { quiet = []; continue; }
-                if (quiet.length && (frames[j+1].timeMs-frames[j].timeMs > dtLimit || quiet[0].p[2] !== p[2])) quiet = [];
-                quiet.push({p,t:frames[j].timeMs});
-                if (quiet[0].t - frames[j].timeMs >= 25 - 0.001) {
-                    for (const a of quiet) for (const b of quiet)
-                        tolerance = Math.max(tolerance, Math.hypot(a.p[0]-b.p[0],a.p[1]-b.p[1]));
-                    toleranceSource = 'pre-start-quiet'; break;
-                }
-            }
-            const peakPoint = point(peakFrame);
-            let furthest = 0, firstCandidateMs = null;
             for (let i = peakFrame + 1; i <= endLimit; i++) {
-                // A later pause is a different event. Allow only the adjacent
-                // sample to refine the first candidate, not a new pause in recovery.
-                if (firstCandidateMs!==null && frames[i].timeMs-firstCandidateMs>dtLimit) break;
-                if (!Number.isFinite(speeds[i])) {
+                const dt = frames[i].timeMs - frames[i-1].timeMs;
+                if (frames[i].timeMs - frames[peakFrame].timeMs > VIDEO_TAPE_RULE.endSearchMs) break;
+                const prev = point(i-1), curr = point(i);
+                if (!prev || !curr || curr[2] !== prev[2] || !(dt > 0 && dt <= dtLimit) || !Number.isFinite(speeds[i])) {
                     timingIssue ||= '終了付近の竹刀検出が不足しています';
                     break;
                 }
-                const origin = point(i);
-                if (!origin || !peakPoint || origin[2] !== peakPoint[2]) {timingIssue ||= '終了付近の竹刀検出が不足しています'; break;}
-                const dx = origin[0]-peakPoint[0], dy = origin[1]-peakPoint[1], length = Math.hypot(dx,dy);
-                furthest=Math.max(furthest,length);
-                if (!(length>tolerance)) continue;
-                const lowCrossing = speeds[i] <= endThreshold;
-                const prev=point(i-1), next=i<endLimit?point(i+1):null;
-                const turnsBack=prev && next && ((origin[0]-prev[0])*dx+(origin[1]-prev[1])*dy)/length>tolerance
-                    && ((next[0]-origin[0])*dx+(next[1]-origin[1])*dy)/length < 0;
-                const turn = coarse && speeds[i]<=peakSpeed*0.15 && (turnsBack || reversal(i));
-                if (!lowCrossing && !turn) continue;
-                firstCandidateMs ??= frames[i].timeMs;
-                if (length<furthest-tolerance) continue;
-                endFrame = i;
-                let stillAdvancing=false;
-                for (let j = i + 1; j <= endLimit; j++) {
-                    const p = point(j), dt = frames[j].timeMs-frames[j-1].timeMs;
-                    if (!p || p[2] !== origin[2] || !(dt > 0 && dt <= dtLimit) || !Number.isFinite(speeds[j])) break;
-                    const x=p[0]-origin[0], y=p[1]-origin[1], forward=(x*dx+y*dy)/length;
-                    if (forward > tolerance) {stillAdvancing=true;break;}
-                    if (frames[j].timeMs-frames[i].timeMs >= VIDEO_TAPE_RULE.pathMs - 0.001) {
-                        // A sideways drift may precede a clear return within the observation window.
-                        if ((!lowCrossing && forward>=-tolerance) || (Math.abs((x*dy-y*dx)/length) > tolerance && forward >= -tolerance)) break;
-                        endPath={confirmedFrame:j, durationMs:frames[j].timeMs-frames[i].timeMs, tolerancePx:tolerance, toleranceSource,
-                            candidate:lowCrossing?'low-speed':'observed-reversal'};
-                        break;
-                    }
+                if (speeds[i] <= endThreshold) {
+                    endFrame = i;
+                    endObserved = true;
+                    break;
                 }
-                if (endPath || !stillAdvancing) break;
             }
-
-            if (!endPath && !timingIssue) timingIssue = '低速候補後の剣先軌跡を確認できません（要確認）';
+            if (!endObserved && !timingIssue) timingIssue = '終了閾値以下の剣先速度を確認できません（要確認）';
             if (speeds.slice(startFrame, endFrame + 1).some(value => !Number.isFinite(value))) timingIssue ||= '区間内の竹刀検出が不足しています';
             if (!timingIssue && strikeTimingModeOf(data) === 'downswing') {
                 const wristHeight = (i, sign) => {
@@ -21290,7 +21268,7 @@ service cloud.firestore {
 
             if (endFrame <= startFrame) endFrame = Math.min(frames.length - 1, startFrame + 1);
             // 画像上の最高点・垂直通過点で開始を上書きしない。
-            return { startFrame, peakFrame, endFrame, timingIssue, endPath,
+            return { startFrame, peakFrame, endFrame, timingIssue, endProfile,
                 startDetection, startConfirmFrames:activeFramesNeeded, startThreshold, endThreshold };
         }
 
@@ -21546,6 +21524,8 @@ service cloud.firestore {
             const tapeSignal = timingOnly || Params.officialSpeedSource === 'tape' ? buildTapeTimingSeries(data) : null;
             data.tapeTiming = tapeSignal;
             data.videoTapeTimingRule = tapeSignal ? VIDEO_TAPE_RULE.id : null;
+            if (tapeSignal) data.tapeEndMode ??= Params.tapeEndMode || 'fps';
+            data.endProfile = tapeSignal ? tapeEndProfile(timingFps, data.tapeEndMode) : null;
             frames.forEach((frame, i) => { frame.tapeTimingSpeed = tapeSignal ? tapeSignal.speeds[i] : null; });
             if (tapeSignal && !tapeSignal.reliable) {
                 data.strikes = [];
@@ -21612,7 +21592,7 @@ service cloud.firestore {
                 const timing = tapeSignal ? {
                     timingIssue: window.timingIssue || '',
                     startDetection: window.startDetection,
-                    endPath: window.endPath, startConfirmFrames: window.startConfirmFrames,
+                    endProfile: window.endProfile, startConfirmFrames: window.startConfirmFrames,
                     timingThresholds: { start: window.startThreshold, end: window.endThreshold }
                 } : {};
                 if (timing.timingIssue) {
@@ -21677,6 +21657,7 @@ service cloud.firestore {
             const strikes = data.strikes || [];
             const rejected = data.rejectedStrikes || [];
             const candidateCount = strikes.length + rejected.length;
+            if (data.endProfile && !isHandSwingMode()) safeText('videoTimingEndDefinition', videoTapeRuleLabel(data));
             const durationOverview = document.getElementById('videoStrikeDurationOverview');
             if (durationOverview) {
                 const overviewSource = strikes.length ? strikes.map((strike, index) => ({ strike, index, rejected: false })) : rejected.map((strike, index) => ({ strike, index, rejected: true }));
@@ -24746,6 +24727,8 @@ service cloud.firestore {
 	                frameSyncMode: data.webCodecs?.enabled ? '動画解析 / WebCodecs PTS' : '動画解析 / video.currentTime',
                 poseEngine: data.poseEngine || AppState.videoPoseEngine || AppState.poseEngine || 'Pose Landmarker',
                 strikeTimingMode: strikeTimingModeOf(data),
+                timingRule: data.videoTapeTimingRule || null,
+                endProfile: data.endProfile || null,
                 roiStatus: isHandSwingMode() ? '動画右手首基準' : (tapeMetrics ? `動画${shinaiDetectionSourceLabel(shinaiDetectionSource)}` : '動画竹刀未検出'),
                 shinaiDetectionSource: isHandSwingMode() ? 'wrist' : shinaiDetectionSource,
                 shinaiHitRate: isHandSwingMode() ? null : shinaiHitRate,
@@ -24854,6 +24837,8 @@ service cloud.firestore {
                 frameSyncMode: data.webCodecs?.enabled ? '動画解析 / WebCodecs PTS' : '動画解析 / video.currentTime',
                 poseEngine: data.poseEngine || AppState.videoPoseEngine || AppState.poseEngine || 'Pose Landmarker',
                 strikeTimingMode: strikeTimingModeOf(strike) || strikeTimingModeOf(data),
+                timingRule: data.videoTapeTimingRule || null,
+                endProfile: data.endProfile || null,
                 roiStatus: isHandSwingMode() ? '動画右手首基準' : (tapeMetrics ? `動画${shinaiDetectionSourceLabel(shinaiDetectionSource)}` : '動画竹刀未検出'),
                 shinaiDetectionSource: isHandSwingMode() ? 'wrist' : shinaiDetectionSource,
                 shinaiHitRate: isHandSwingMode() ? null : shinaiHitRate,
@@ -26448,6 +26433,16 @@ service cloud.firestore {
             persist: false,
             syncRecordFilter: false
         });
+        Params.tapeEndMode = safeStorageGet('kendoTapeEndMode') === 'fixed' ? 'fixed' : 'fps';
+        const tapeEndModeSelect = document.getElementById('tapeEndModeSelect');
+        if (tapeEndModeSelect) {
+            tapeEndModeSelect.value = Params.tapeEndMode;
+            tapeEndModeSelect.addEventListener('change', () => {
+                Params.tapeEndMode = tapeEndModeSelect.value === 'fixed' ? 'fixed' : 'fps';
+                safeStorageSet('kendoTapeEndMode', Params.tapeEndMode);
+                updateStrikeTimingModeUi();
+            });
+        }
         setStrikeTimingMode(safeStorageGet('kendoStrikeTimingMode') || 'full-motion', {
             notify: false,
             reanalyze: false,

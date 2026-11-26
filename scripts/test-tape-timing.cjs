@@ -28,7 +28,7 @@ function loadTimingCore(filename = path.join(__dirname, '..', 'index.html')) {
         'videoFormalMinDurationMs', 'videoFormalMaxDurationMs', 'videoStrikeSensitivityProfile',
         'smoothVideoScalarSeries', 'buildTapeTimingSeries', 'videoShoulderWidthRatio',
         'videoTapeYNear', 'videoTapeDescentRatio', 'videoShinaiProgressAngle',
-        'refineTapeStrikeWindowByAngle', 'resolveTapeStrikeWindow', 'videoTapeRuleLabel',
+        'tapeEndProfile', 'tapeEndLabel', 'refineTapeStrikeWindowByAngle', 'resolveTapeStrikeWindow', 'videoTapeRuleLabel',
         'resolveVideoStrikeWindow', 'videoPeakProminence', 'isVideoDownwardStrikeCandidate',
         'detectVideoStrikes', 'hasObservedTapeDescent', 'isObservedRaisingPeak', 'normalizeVideoStrikeBuckets', 'videoStrikeValidationTarget',
         'validateVideoStrikeSummary', 'hasReliableDirectShinaiTiming', 'maxReasonableSpeedForSource',
@@ -86,13 +86,13 @@ function run() {
         for (const peak of [1, 16]) {
             const values = Array(96).fill(0.026 * peak);
             values.fill(0.03 * peak, 40, 44);
-            values[41] = peak;
+            values[41] = peak; values[42] = values[43] = 0.2 * peak;
             values.fill(0.025 * peak, 44, 50); // six qualifying frames, then a reset
             values.fill(0.025 * peak, 51);
             const r = resolve(d, values, 41);
             assert.equal(r.timingIssue, '');
             assert.equal(r.startThreshold, 0.03 * peak);
-            assert.equal(r.endThreshold, 0.025 * peak);
+            assert.equal(r.endThreshold, ({30: 9.8,60: 6,120: 3.5}[fps] || 2.5)/100 * peak);
             assert.equal(r.startFrame, 40);
             assert.equal(r.endFrame, 44);
             const immediate = values.slice();
@@ -102,7 +102,7 @@ function run() {
             partial[43] = 0.026 * peak;
             partial.fill(0.2 * peak, 27, 33);
             if (fps>=240) assert.ok(resolve(d, partial, 41).timingIssue, 'at 240fps three samples do not span the onset confirmation time');
-            assert.ok(resolve({...d, timingSearchEndFrame: 45}, values, 41).timingIssue,
+            assert.ok(resolve({...d, timingSearchEndFrame: 43}, values, 41).timingIssue,
                 'a truncated observation cannot qualify');
         }
     }
@@ -114,26 +114,22 @@ function run() {
         assert.equal(d.frames[r.endFrame].timeMs - d.frames[r.startFrame].timeMs, 500);
     }
     const track = makeData();
-    // Candidate at 45; observation through frame 50 at 100 fps.
-    const pathCase = (after, corrupt) => {
-        const d = makeData(100,100);
-        const vals = d.frames.map((f,i) => {
-            f.tapePoint.x = 0.3 + Math.max(0, Math.min(15,i-30)) * 0.002;
-            if (i>45) after(f.tapePoint,i);
-            return i===38 ? 10 : i>=30 && i<45 ? 5 : i>=48 && i<54 ? 1 : 0.01;
-        });
-        if (corrupt) corrupt(d.frames);
-        return resolve(d,vals,38);
-    };
-    assert.equal(pathCase(p=>{p.x+=0.001;}).endFrame,45,'subpixel-scale wander');
-    assert.equal(pathCase((p,i)=>{p.x-=0.002*(i-45);}).endPath.confirmedFrame,50,'return accepted at candidate');
-    assert.ok(pathCase((p,i)=>{p.x+=0.003*Math.min(9,i-45);}).timingIssue,'a later unrelated pause is not the first stop');
-    assert.ok(pathCase(p=>{p.y+=0.01;}).timingIssue,'lateral-only motion is ambiguous');
-    for (const corrupt of [f=>{f[48].tapePoint=null;}, f=>{f[48].tapeConfidence=0;},
-        f=>{f[48].shinaiSource='other';}, f=>{f[48].timeMs=f[47].timeMs;},f=>{f.length=50;}]) {
-        assert.ok(pathCase(()=>{},corrupt).timingIssue,'broken observation cannot confirm');
+    for (const [fps, percent] of [[29.97,9.8],[59.94,6],[119.88,3.5],[239.76,2.5],[90,2.5]]) {
+        const d=makeData(fps,100), speeds=d.frames.map((f,i)=> i===38?100:i<30?0:i<45?50:i===45?percent:20);
+        const w=resolve(d,speeds,38);
+        assert.equal(w.endProfile.percent,percent);
+        assert.equal(w.endFrame,45);
+        assert.equal(w.timingIssue,'','one observed crossing is sufficient even if speed rises next');
+        assert.equal(core.tapeEndProfile(fps,'fixed').percent,2.5);
+        const gap=structuredClone(d);gap.frames[44].tapePoint=null;
+        assert.ok(resolve(gap,speeds,38).timingIssue,'no crossing across a missing observation');
+        const jumping=structuredClone(d);jumping.frames[44].shinaiSource='other';
+        assert.ok(resolve(jumping,speeds,38).timingIssue,'no crossing across sources');
+        const stale=structuredClone(d);stale.frames[45].timeMs=stale.frames[44].timeMs;
+        assert.ok(resolve(stale,speeds,38).timingIssue,'duplicate timestamps cannot establish an endpoint');
+        d.tapeEndMode='fixed';
+        if (percent>2.5) assert.ok(resolve(d,speeds,38).timingIssue,'fixed control does not inherit the fps adjustment');
     }
-    assert.equal(pathCase(()=>{}).endPath.toleranceSource,'pre-start-quiet');
     track.frames.forEach((f, i) => { f.tapePoint.x = i * i * 0.0002; });
     let signal = core.buildTapeTimingSeries(track);
     assert.ok(Number.isNaN(signal.speeds[0]));
@@ -170,8 +166,8 @@ function run() {
     assert.equal(found.length, 3, 'all three strokes remain separate');
     assert.ok(found.every(s => s.durationMs >= 400 && s.durationMs <= 510));
     assert.ok(found.every(s => s.timingSignalSource === 'tape-displacement'));
-    assert.match(core.videoTapeRuleLabel(multi), /3%以上・約12.5 ms、終了 2.5%以下/);
-    assert.match(core.videoTapeRuleLabel(multi), /50 msの軌跡/);
+    assert.match(core.videoTapeRuleLabel(multi), /3%以上・約12.5 ms、終了はピーク後に初めて閾値以下/);
+    assert.match(core.videoTapeRuleLabel(multi), /実効240.0 fps・2.5%/);
     assert.equal(core.videoTapeRuleLabel({}), '', 'previous analyses must not be relabelled');
     const arc=makeData(60,30);
     arc.frames.forEach((f,i)=>{f.tapePoint.y=i<8?.70:.28+Math.max(0,i-12)*.008;});

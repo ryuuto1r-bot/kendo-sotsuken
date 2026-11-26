@@ -82,11 +82,11 @@
         if (zoom) {
             const anchor = threshold === 3 ? range.start : range.end;
             ctx.fillStyle = threshold === 3 ? '#087fa216' : '#bd405016';
-            ctx.fillRect(x(anchor), pad.t, x(anchor + count - 1) - x(anchor), plotHeight);
+            ctx.fillRect(x(anchor), pad.t, threshold === 3 ? x(anchor + count - 1) - x(anchor) : 2, plotHeight);
             ctx.setLineDash([5, 4]);
             line(ctx, [pad.l, y(threshold)], [width - pad.r, y(threshold)], threshold === 3 ? colors.blue : colors.red, 1.5);
             ctx.setLineDash([]);
-            text(ctx, threshold === 3 ? `${threshold}% / ${count}コマ連続` : '2.5% / 候補後50 ms', width - pad.r, 18, threshold === 3 ? colors.blue : colors.red, 'right');
+            text(ctx, threshold === 3 ? `${threshold}% / ${count}コマ連続` : '初めて2.5%以下', width - pad.r, 18, threshold === 3 ? colors.blue : colors.red, 'right');
         }
         ctx.save(); ctx.beginPath(); ctx.rect(pad.l, pad.t, plotWidth, plotHeight); ctx.clip();
         ctx.strokeStyle = colors.blue; ctx.lineWidth = 2;

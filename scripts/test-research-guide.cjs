@@ -15,7 +15,7 @@ assert.equal(JSON.stringify([start, peak, end]), '[258,308,349]');
 assert.ok(Math.abs((data.frames[end].t - data.frames[start].t) - 379.2) < 0.1);
 const relative = i => data.frames[i].v / data.frames[peak].v;
 for (let i = start; i < start + 4; i++) assert.ok(relative(i) >= 0.03);
-for (let i = end; i < end + 7; i++) assert.ok(relative(i) <= 0.025);
+assert.equal(data.frames.findIndex((f,i)=>i>peak && f && Number.isFinite(f.v) && relative(i)<=0.025),end);
 assert.ok(relative(start - 1) < 0.03);
 assert.ok(relative(end - 1) > 0.025);
 assert.equal(data.frames.filter(Boolean).length, end - start + 31);
@@ -32,6 +32,6 @@ for (const asset of ['research.css', 'research.js', 'demo-data.js']) {
     assert.ok(worker.includes(`./research/${asset}`));
 }
 assert.match(html, /3%以上.*12\.5 ms/);
-assert.match(html, /軌跡50 ms.*ピーク後2\.5%以下/);
+assert.match(html, /ピーク後.*初めて閾値以下.*240 fpsで2\.5%.*60 fpsで6%/);
 assert.match(html, /確認を待つ時間は計測区間に含めない/);
 console.log('PASS: research guide assets, navigation, real example thresholds, frame timing and minimal demo payload');

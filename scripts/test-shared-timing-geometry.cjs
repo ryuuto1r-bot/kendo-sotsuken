@@ -70,14 +70,14 @@ for (const fps of [30, 60, 120, 240]) {
         const prefix = { ...data, frames: data.frames.slice(0, n) };
         const strike = core.confirmedRealtimeTapeStrike(prefix, lastEnd);
         if (!strike) continue;
-        assert.ok(strike.endPath.durationMs >= 49.999, 'wait for the complete trajectory confirmation');
-        assert.ok(strike.endPath.confirmedFrame + (core.videoFrameStepMs(prefix)<10?4:0) < n, 'wait for samples needed by the current filter');
+        assert.ok(strike.endProfile.percent > 0, 'applied threshold accompanies each result');
+        assert.ok(strike.endFrame + (core.videoFrameStepMs(prefix)<10?4:0) < n, 'wait for samples needed by the current filter');
         live.push(strike);
         lastEnd = data.frames[strike.endFrame].timeMs;
     }
     assert.equal(JSON.stringify(live.map(s => [s.startFrame, s.peakFrame, s.endFrame])),
         JSON.stringify(offline.map(s => [s.startFrame, s.peakFrame, s.endFrame])), `${fps} fps: streaming and offline boundaries`);
-    const unfinished = { ...data, frames: data.frames.slice(0, offline[0].endPath.confirmedFrame) };
+    const unfinished = { ...data, frames: data.frames.slice(0, offline[0].endFrame) };
     assert.equal(core.confirmedRealtimeTapeStrike(unfinished), null, 'a partial path window cannot finalize');
     const missing = makeData(fps);
     missing.frames.slice(offline[0].peakFrame, offline[0].endFrame + 2).forEach(f => { f.tapePoint = null; });
@@ -109,8 +109,8 @@ for (const args of saved) {
     const meta = args[9];
     assert.equal(meta.startConfirmationFrames, 2);
     assert.equal(meta.endConfirmationFrames, null);
-    assert.ok(meta.endPath.durationMs>=49.999);
-    assert.equal(meta.timingRule, 'tip-path-duration-v2');
+    assert.equal(meta.endProfile.percent,6);
+    assert.equal(meta.timingRule, 'tip-first-threshold-v3');
     near(args[0], Math.round((meta.endTimeMs - meta.startTimeMs) * 10) / 10, 'saved interval excludes confirmation delay');
 }
 assert.ok(core.AppState.realtimeTapeFrames.length <= 1440);
