@@ -86,7 +86,7 @@
             ctx.setLineDash([5, 4]);
             line(ctx, [pad.l, y(threshold)], [width - pad.r, y(threshold)], threshold === 3 ? colors.blue : colors.red, 1.5);
             ctx.setLineDash([]);
-            text(ctx, `${threshold}% / ${count}コマ連続`, width - pad.r, 18, threshold === 3 ? colors.blue : colors.red, 'right');
+            text(ctx, threshold === 3 ? `${threshold}% / ${count}コマ連続` : '2.5% / 候補後50 ms', width - pad.r, 18, threshold === 3 ? colors.blue : colors.red, 'right');
         }
         ctx.save(); ctx.beginPath(); ctx.rect(pad.l, pad.t, plotWidth, plotHeight); ctx.clip();
         ctx.strokeStyle = colors.blue; ctx.lineWidth = 2;
@@ -134,7 +134,7 @@
         drawPlot('overviewPlot', range.start-15, range.end+15, { selected: true });
         drawPlot('timingPlot', range.start-15, range.end+15);
         drawPlot('startPlot', range.start-4, range.start+7, { zoom: true, threshold: 3, count: 4 });
-        drawPlot('endPlot', range.end-4, range.end+9, { zoom: true, threshold: 2.5, count: 7 });
+        drawPlot('endPlot', range.end-4, range.end+15, { zoom: true, threshold: 2.5, count: 13 });
         drawAngle();
     }
     function stop() {

@@ -30,7 +30,7 @@ function loadTimingCore(filename = path.join(__dirname, '..', 'index.html')) {
         'videoTapeYNear', 'videoTapeDescentRatio', 'videoShinaiProgressAngle',
         'refineTapeStrikeWindowByAngle', 'resolveTapeStrikeWindow', 'videoTapeRuleLabel',
         'resolveVideoStrikeWindow', 'videoPeakProminence', 'isVideoDownwardStrikeCandidate',
-        'detectVideoStrikes', 'normalizeVideoStrikeBuckets', 'videoStrikeValidationTarget',
+        'detectVideoStrikes', 'hasObservedTapeDescent', 'isObservedRaisingPeak', 'normalizeVideoStrikeBuckets', 'videoStrikeValidationTarget',
         'validateVideoStrikeSummary', 'hasReliableDirectShinaiTiming', 'maxReasonableSpeedForSource',
         'normalizeMs', 'segmentAverage', 'scoreVideoStrike', 'summarizeVideoStrike', 'buildRejectedVideoStrike',
         'metricsForVideoSource', 'chooseOfficialMetrics', 'chooseOfficialSpeed', 'videoFrameSpeed', 'videoWristScreenY',
@@ -56,13 +56,17 @@ function run() {
     const speeds = data.frames.map((_, i) => i >= 100 && i <= 220 ? (i < 180 ? 6 : 10) : 0.01);
     // The vertical crossing at 180 is during the swing, not its beginning.
     data.frames.forEach((f, i) => {
-        const angle = (i - 180) * 0.02 - Math.PI / 2;
+        const angle = (Math.min(221, Math.max(100,i)) - 180) * 0.02 - Math.PI / 2;
         f.tapePoint = { x: 0.5 + 0.3 * Math.cos(angle), y: 0.5 + 0.3 * Math.sin(angle), source: 'tape' };
     });
     let result = resolve(data, speeds, 180);
     assert.equal(result.startFrame, 100);
     assert.equal(result.endFrame, 221);
     assert.equal(result.timingIssue, '');
+    const risingWrist = structuredClone(data);
+    risingWrist.frames.forEach((f, i) => { f.landmarks[16].y -= 0.0006 * i; });
+    assert.equal(resolve(risingWrist, speeds, 180).timingIssue, '手首が上昇する振り上げ区間');
+    assert.equal(resolve({ ...risingWrist, strikeTimingMode: 'full-motion' }, speeds, 180).timingIssue, '');
     const decaying = speeds.slice();
     for (let i = 221; i < 270; i++) decaying[i] = 1;
     result = resolve(data, decaying, 180);
@@ -78,6 +82,7 @@ function run() {
     assert.equal(resolve(data, raising, 180).startFrame, 100, 'downswing must not merge the raising phase');
     for (const fps of [30, 60, 120, 240, 240.0024]) {
         const d = makeData(fps, 96);
+        d.frames.forEach((f,i) => { f.tapePoint.x = 0.5 + Math.max(0,Math.min(4,i-40))*0.01; });
         for (const peak of [1, 16]) {
             const values = Array(96).fill(0.026 * peak);
             values.fill(0.03 * peak, 40, 44);
@@ -89,25 +94,46 @@ function run() {
             assert.equal(r.startThreshold, 0.03 * peak);
             assert.equal(r.endThreshold, 0.025 * peak);
             assert.equal(r.startFrame, 40);
-            assert.equal(r.endFrame, 51);
+            assert.equal(r.endFrame, 44);
             const immediate = values.slice();
             immediate.fill(0.025 * peak, 44);
             assert.equal(resolve(d, immediate, 41).endFrame, 44, 'no extra post-peak wait');
             const partial = values.slice();
             partial[43] = 0.026 * peak;
             partial.fill(0.2 * peak, 27, 33);
-            assert.ok(resolve(d, partial, 41).timingIssue, 'an earlier run cannot qualify a three-frame peak');
-            assert.ok(resolve({...d, timingSearchEndFrame: 56}, values, 41).timingIssue,
-                'six low frames before the search boundary cannot qualify');
+            if (fps>=240) assert.ok(resolve(d, partial, 41).timingIssue, 'at 240fps three samples do not span the onset confirmation time');
+            assert.ok(resolve({...d, timingSearchEndFrame: 45}, values, 41).timingIssue,
+                'a truncated observation cannot qualify');
         }
     }
     for (const fps of [60, 120, 240]) {
         const d = makeData(fps, fps * 2);
+        d.frames.forEach(f => { f.tapePoint.x = 0.25 + Math.max(0,Math.min(500,f.timeMs-500))*0.001; });
         const values = d.frames.map(f => f.timeMs >= 500 && f.timeMs < 1000 ? 10 : 0.01);
         const r = resolve(d, values, Math.round(fps * 0.75));
         assert.equal(d.frames[r.endFrame].timeMs - d.frames[r.startFrame].timeMs, 500);
     }
     const track = makeData();
+    // Candidate at 45; observation through frame 50 at 100 fps.
+    const pathCase = (after, corrupt) => {
+        const d = makeData(100,100);
+        const vals = d.frames.map((f,i) => {
+            f.tapePoint.x = 0.3 + Math.max(0, Math.min(15,i-30)) * 0.002;
+            if (i>45) after(f.tapePoint,i);
+            return i===38 ? 10 : i>=30 && i<45 ? 5 : i>=48 && i<54 ? 1 : 0.01;
+        });
+        if (corrupt) corrupt(d.frames);
+        return resolve(d,vals,38);
+    };
+    assert.equal(pathCase(p=>{p.x+=0.001;}).endFrame,45,'subpixel-scale wander');
+    assert.equal(pathCase((p,i)=>{p.x-=0.002*(i-45);}).endPath.confirmedFrame,50,'return accepted at candidate');
+    assert.ok(pathCase((p,i)=>{p.x+=0.003*Math.min(9,i-45);}).timingIssue,'a later unrelated pause is not the first stop');
+    assert.ok(pathCase(p=>{p.y+=0.01;}).timingIssue,'lateral-only motion is ambiguous');
+    for (const corrupt of [f=>{f[48].tapePoint=null;}, f=>{f[48].tapeConfidence=0;},
+        f=>{f[48].shinaiSource='other';}, f=>{f[48].timeMs=f[47].timeMs;},f=>{f.length=50;}]) {
+        assert.ok(pathCase(()=>{},corrupt).timingIssue,'broken observation cannot confirm');
+    }
+    assert.equal(pathCase(()=>{}).endPath.toleranceSource,'pre-start-quiet');
     track.frames.forEach((f, i) => { f.tapePoint.x = i * i * 0.0002; });
     let signal = core.buildTapeTimingSeries(track);
     assert.ok(Number.isNaN(signal.speeds[0]));
@@ -144,8 +170,16 @@ function run() {
     assert.equal(found.length, 3, 'all three strokes remain separate');
     assert.ok(found.every(s => s.durationMs >= 400 && s.durationMs <= 510));
     assert.ok(found.every(s => s.timingSignalSource === 'tape-displacement'));
-    assert.match(core.videoTapeRuleLabel(multi), /3%以上×4コマ、終了 2.5%以下×7コマ/);
+    assert.match(core.videoTapeRuleLabel(multi), /3%以上・約12.5 ms、終了 2.5%以下/);
+    assert.match(core.videoTapeRuleLabel(multi), /50 msの軌跡/);
     assert.equal(core.videoTapeRuleLabel({}), '', 'previous analyses must not be relabelled');
+    const arc=makeData(60,30);
+    arc.frames.forEach((f,i)=>{f.tapePoint.y=i<8?.70:.28+Math.max(0,i-12)*.008;});
+    assert(core.hasObservedTapeDescent(arc,12,26),'descent during the swing despite negative net drop');
+    arc.frames.forEach((f,i)=>{f.tapePoint.y=i===21?.6:.3;});
+    assert(!core.hasObservedTapeDescent(arc,12,26),'one misplaced pixel does not establish descent');
+    arc.frames.forEach((f,i)=>{f.landmarks[16].y=.6-.01*i;});
+    assert(core.isObservedRaisingPeak(arc.frames,12),'rising wrist must not count as a second downswing');
     const w = 200, h = 200;
     const image = new Uint8ClampedArray(w * h * 4);
     const box = (x, y, size, color) => {

@@ -31,7 +31,7 @@ for (const asset of ['research.css', 'research.js', 'demo-data.js']) {
     assert.ok(html.includes(asset));
     assert.ok(worker.includes(`./research/${asset}`));
 }
-assert.match(html, /3%以上.*4コマ連続/);
-assert.match(html, /2\.5%以下.*7コマ連続/);
+assert.match(html, /3%以上.*12\.5 ms/);
+assert.match(html, /軌跡50 ms.*ピーク後2\.5%以下/);
 assert.match(html, /確認を待つ時間は計測区間に含めない/);
 console.log('PASS: research guide assets, navigation, real example thresholds, frame timing and minimal demo payload');

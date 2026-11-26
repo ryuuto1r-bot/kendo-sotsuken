@@ -70,14 +70,15 @@ for (const fps of [30, 60, 120, 240]) {
         const prefix = { ...data, frames: data.frames.slice(0, n) };
         const strike = core.confirmedRealtimeTapeStrike(prefix, lastEnd);
         if (!strike) continue;
-        assert.ok(strike.endFrame + 10 < n, 'wait for all seven settled samples and centered filtering');
+        assert.ok(strike.endPath.durationMs >= 49.999, 'wait for the complete trajectory confirmation');
+        assert.ok(strike.endPath.confirmedFrame + (core.videoFrameStepMs(prefix)<10?4:0) < n, 'wait for samples needed by the current filter');
         live.push(strike);
         lastEnd = data.frames[strike.endFrame].timeMs;
     }
     assert.equal(JSON.stringify(live.map(s => [s.startFrame, s.peakFrame, s.endFrame])),
         JSON.stringify(offline.map(s => [s.startFrame, s.peakFrame, s.endFrame])), `${fps} fps: streaming and offline boundaries`);
-    const unfinished = { ...data, frames: data.frames.slice(0, offline[0].endFrame + 6) };
-    assert.equal(core.confirmedRealtimeTapeStrike(unfinished), null, 'six low frames cannot finalize');
+    const unfinished = { ...data, frames: data.frames.slice(0, offline[0].endPath.confirmedFrame) };
+    assert.equal(core.confirmedRealtimeTapeStrike(unfinished), null, 'a partial path window cannot finalize');
     const missing = makeData(fps);
     missing.frames.slice(offline[0].peakFrame, offline[0].endFrame + 2).forEach(f => { f.tapePoint = null; });
     assert.ok(!core.detectVideoStrikes(missing, { timingOnly: true }).some(s => s.peakFrame === offline[0].peakFrame),
@@ -106,9 +107,10 @@ for (const frame of makeData(60).frames) {
 assert.equal(saved.length, 3, 'live path saves each confirmed strike once');
 for (const args of saved) {
     const meta = args[9];
-    assert.equal(meta.startConfirmationFrames, 4);
-    assert.equal(meta.endConfirmationFrames, 7);
-    assert.equal(meta.timingRule, 'tip-peak-3x4-2.5x7-v1');
+    assert.equal(meta.startConfirmationFrames, 2);
+    assert.equal(meta.endConfirmationFrames, null);
+    assert.ok(meta.endPath.durationMs>=49.999);
+    assert.equal(meta.timingRule, 'tip-path-duration-v2');
     near(args[0], Math.round((meta.endTimeMs - meta.startTimeMs) * 10) / 10, 'saved interval excludes confirmation delay');
 }
 assert.ok(core.AppState.realtimeTapeFrames.length <= 1440);

@@ -40,15 +40,15 @@
     </section>
 
     <section id="timing" class="panel" aria-labelledby="timing-title" hidden>
-      <h2 id="timing-title">速度の立ち上がりから、低速状態の継続まで</h2>
+      <h2 id="timing-title">速度の立ち上がりから、停止・戻りの確認まで</h2>
       <p class="lead">打突時間は、計測モードに応じた動作開始から振り下ろしが収束するまでの時間である。</p>
-      <div class="rule-band"><div><span class="rule-label start-text">開始</span><strong>3%以上 <b>×</b> 4コマ連続</strong><p>最高速度に対する割合。条件を満たす区間の先頭を採用する。</p></div><div><span class="rule-label end-text">終了</span><strong>2.5%以下 <b>×</b> 7コマ連続</strong><p>振り下ろしのピーク後に確認し、その連続区間の先頭を採用する。</p></div></div>
+      <div class="rule-band"><div><span class="rule-label start-text">開始</span><strong>3%以上 <b>・</b> 約12.5 ms</strong><p>最高速度に対する割合。連続する動作の先頭を採用する。粗いフレーム間隔では振り返しの前後の軌跡も用いる。</p></div><div><span class="rule-label end-text">終了</span><strong>低速・反転 <b>＋</b> 軌跡50 ms</strong><p>ピーク後2.5%以下を候補とし、その後の停止・戻りを確認する。低fpsでは減速中の明確な戻りも候補とする。</p></div></div>
       <div class="figure-heading"><h3>開始・最高速度・終了の位置</h3><span>相対速度 [%]</span></div>
       <canvas id="timingPlot" class="full-plot" aria-label="開始258コマ、最高速度308コマ、終了349コマの速度波形"></canvas>
-      <div class="zoom-plots"><figure><h3 class="start-text">開始の確認</h3><canvas id="startPlot" aria-label="3%以上を4コマ連続で確認する拡大波形"></canvas><figcaption>258〜261コマで確認 → 258コマを開始とする</figcaption></figure><figure><h3 class="end-text">終了の確認</h3><canvas id="endPlot" aria-label="2.5%以下を7コマ連続で確認する拡大波形"></canvas><figcaption>349〜355コマで確認 → 349コマを終了とする</figcaption></figure></div>
+      <div class="zoom-plots"><figure><h3 class="start-text">開始の確認</h3><canvas id="startPlot" aria-label="3%以上を4コマ連続で確認する拡大波形"></canvas><figcaption>258〜261コマで確認 → 258コマを開始とする</figcaption></figure><figure><h3 class="end-text">終了の確認</h3><canvas id="endPlot" aria-label="終了候補と、その後50 msの確認範囲を示す速度波形"></canvas><figcaption>349コマの低速候補から50 msの剣先軌跡を確認する</figcaption></figure></div>
       <div class="equation-strip"><span>打突時間</span><strong>1454.2 − 1075.0 = 379.2 ms</strong><span>終了時刻 − 開始時刻</span></div>
       <div class="two-column text-band"><div><h3>全動作モード</h3><p>低い構えからの動き始めを開始とする。振りかぶり頂点で一時的に減速した場合も、直前の振り上げ区間との間隔が0.45 s以内で追跡が連続していれば、同じ動作に含める。</p></div><div><h3>振り下ろしモード</h3><p>振り下ろし時の速度ピークを含む連続動作区間の先頭を開始とする。終了は全動作モードと共通で、ピーク後の低速継続から決定する。</p></div></div>
-      <h3>リアルタイムと保存動画で共通の判定</h3><p>どちらも先端の位置差とフレーム時刻から速度を求め、同じ平滑化と開始・終了条件を適用する。リアルタイムでは動作後に最高速度が確定してから区間を判定し、確認を待つ時間は計測区間に含めない。連続コマ数を固定しているため、試行の比較では撮影fpsと解析フレーム間隔を揃える。</p>
+      <h3>リアルタイムと保存動画で共通の判定</h3><p>どちらも先端の位置差とフレーム時刻から速度を求め、同じ平滑化と開始・終了条件を適用する。リアルタイムでは動作後に最高速度が確定してから区間を判定し、確認を待つ時間は計測区間に含めない。確認区間は撮影時の時刻で測る。</p>
       <p class="note">この条件は竹刀先端による素振り計測に適用する。「竹刀なし」の手首計測と突きの補助モードは、測定対象・判定方式を分けて記録する。</p>
     </section>
 
@@ -57,7 +57,7 @@
       <div class="two-column geometry-band"><div><h3>右肘角度</h3><canvas id="angleCanvas" aria-label="右肩12、右肘14、右手首16と内角シータの定義"></canvas></div><div><p>右肘を頂点として、肩へ向かうベクトル <var>u</var> と、手首へ向かうベクトル <var>v</var> の内角を求める。肘が伸びるほど180°に近づく。</p><div class="math">θ = arccos（<span class="fraction"><span><b>u</b> · <b>v</b></span><span>‖<b>u</b>‖ ‖<b>v</b>‖</span></span>）× <span class="fraction"><span>180</span><span>π</span></span></div><p>右肘角度・体幹傾斜は推定3次元world座標を優先する。2Dで計算する場合は画像の幅と高さを反映し、画素空間で角度を求める。</p></div></div>
       <div class="two-column text-band"><div><h3>体幹傾斜</h3><p>左右肩の中点と左右腰の中点を結ぶ軸が、カメラ座標系の上下軸に対してどれだけ傾いているかを示す。左右方向と奥行き方向の傾きを合わせて算出する。</p></div><div><h3>推定刃筋</h3><p>画像上の右手首と検出先端を結ぶ軸を、体幹軸または画面上下軸と比較する。上肢と竹刀の方向変化を確認する補助指標で、表示範囲は0〜90°とする。</p></div></div>
       <h3>竹刀先端速度の算出</h3>
-      <ol class="calculation-steps"><li><strong>位置差 ÷ 時刻差</strong><span>連続フレームの先端移動量から画像内速度 [px/s] を求める。縦・横の変位は画素単位で揃える。</span></li><li><strong>波形の平滑化</strong><span>5点・2次のSavitzky–Golayフィルタを2回適用し、差分による細かな揺れを抑える。長い欠測では系列を分割する。</span></li><li><strong>肩幅による距離換算</strong><span>設定した肩幅 [m] を画像上の肩幅 [px] で割った係数を乗じ、推定速度 [m/s] を得る。同じ動画内では換算尺度を固定する。</span></li></ol>
+      <ol class="calculation-steps"><li><strong>位置差 ÷ 時刻差</strong><span>連続フレームの先端移動量から画像内速度 [px/s] を求める。縦・横の変位は画素単位で揃える。</span></li><li><strong>波形の平滑化</strong><span>解析間隔が10 ms未満では5点・2次のSavitzky–Golayフィルタを2回適用する。10 ms以上では差分速度を用い、短い減速を残す。長い欠測では系列を分割する。</span></li><li><strong>肩幅による距離換算</strong><span>設定した肩幅 [m] を画像上の肩幅 [px] で割った係数を乗じ、推定速度 [m/s] を得る。同じ動画内では換算尺度を固定する。</span></li></ol>
       <p>開始・終了の判定には最高速度に対する割合を使う。同一区間の速度に共通の換算係数を掛けても、この割合は変化しない。</p>
       <h3>スローモーションの時刻</h3><div class="equation-strip"><span>実時間</span><strong>動画の経過時間 ÷ スロー倍率</strong><span>240 fps撮影・30 fps再生なら8倍</span></div>
     </section>
