@@ -10581,7 +10581,7 @@ service cloud.firestore {
             };
         }
 
-        function researchAnglesFromLandmarks(landmarks, aspect = imagePlaneAspect(), tapePoint = null) {
+        function researchAnglesFromLandmarks(landmarks, aspect = imagePlaneAspect(), tapePoint = null, worldLandmarks = null) {
             if (!landmarks?.length) return null;
             const rightShoulder = landmarks[12];
             const rightElbow = landmarks[14];
@@ -10590,10 +10590,15 @@ service cloud.firestore {
             const leftHip = landmarks[23];
             const rightHip = landmarks[24];
             if (!rightShoulder || !rightElbow || !rightWrist) return null;
-            const right = calculateJointAngle(rightShoulder, rightElbow, rightWrist, aspect);
+            const right = calculateBestJointAngle(
+                rightShoulder, rightElbow, rightWrist,
+                worldLandmarks?.[12], worldLandmarks?.[14], worldLandmarks?.[16],
+                aspect
+            );
             let torso = null;
             if (leftShoulder && rightShoulder && leftHip && rightHip) {
-                torso = calculateTorsoAxis2d(landmarks, aspect);
+                const torso3d = worldLandmarks ? calculateTorsoAxis3d(worldLandmarks) : null;
+                torso = Number.isFinite(torso3d) ? torso3d : calculateTorsoAxis2d(landmarks, aspect);
             }
             const hasuji = Params.angleReference === 'torso'
                 ? calculateBodyReferencedHasuji(rightElbow, rightWrist, landmarks, tapePoint, aspect)
@@ -10603,7 +10608,7 @@ service cloud.firestore {
 
         function researchAnglesFromFrame(frame, aspect = imagePlaneAspect()) {
             if (!frame) return null;
-            const fromLandmarks = researchAnglesFromLandmarks(frame.landmarks, aspect, frame.tapePoint);
+            const fromLandmarks = researchAnglesFromLandmarks(frame.landmarks, aspect, frame.tapePoint, frame.worldLandmarks);
             const rightElbow = researchNumber(frame.rightAng) ?? fromLandmarks?.rightElbow ?? null;
             const torso = researchNumber(frame.torsoAng) ?? fromLandmarks?.torso ?? null;
             const hasuji = researchNumber(frame.hasuji) ?? researchNumber(frame.hasujiAngle) ?? fromLandmarks?.hasuji ?? null;
@@ -13281,7 +13286,8 @@ service cloud.firestore {
             const data = scanCtx.getImageData(x0, y0, width, height).data;
             const targetHue = getTapeHue(color);
             const hueTolerance = clamp(Number(Params.tapeHueTolerance || 24), 8, 60);
-            const minSaturation = clamp(Number(Params.tapeSaturationMin || 0.55), 0.55, 1);
+            const saturationFloor = color === 'yellow' ? 0.35 : 0.55;
+            const minSaturation = clamp(Number(Params.tapeSaturationMin || saturationFloor), saturationFloor, 1);
             const minValue = clamp(Number(Params.tapeValueMin || 0.65), 0.65, 1);
             const minPixels = clamp(Math.round(Number(Params.tapeMinPixels || 8)), 3, 80);
             let count = 0, sx = 0, sy = 0;
@@ -20586,7 +20592,7 @@ service cloud.firestore {
             const start = data.frames[startFrame];
             const peak = data.frames[officialPeakFrame] || data.frames[peakFrame] || data.frames[startFrame];
             const end = data.frames[endFrame];
-            const durationMs = Math.round(end.timeMs - start.timeMs);
+            const durationMs = Math.round((end.timeMs - start.timeMs) * 10) / 10;
             const startWristY = videoWristScreenY(start);
             const endWristY = videoWristScreenY(end);
             const shoulderWidthRatio = videoShoulderWidthRatio(peak) || videoShoulderWidthRatio(start) || 0;
@@ -22913,9 +22919,10 @@ service cloud.firestore {
             const validation = updateCurrentVideoValidation(data);
             safeText('videoResultDuration', videoFormalDurationDisplay(data, durationMs, validation));
             updateVideoValidityPanel(data);
-            safeText('videoResultRightElbow', endFrame?.rightAng ? `${endFrame.rightAng.toFixed(1)}°` : '---');
-            safeText('videoResultHasuji', endFrame?.hasuji ? `${endFrame.hasuji.toFixed(1)}°` : '---');
-            safeText('videoResultTorso', endFrame?.torsoAng ? `${endFrame.torsoAng.toFixed(1)}°` : '---');
+            const formatDeg = value => Number.isFinite(Number(value)) ? `${Number(value).toFixed(1)}°` : '---';
+            safeText('videoResultRightElbow', endFrame?.rightAng > 0 ? formatDeg(endFrame.rightAng) : '---');
+            safeText('videoResultHasuji', !isHandSwingMode() && endFrame?.landmarks?.[16] && endFrame?.hasuji !== null && endFrame?.hasuji !== undefined ? formatDeg(endFrame.hasuji) : '---');
+            safeText('videoResultTorso', endFrame?.landmarks?.[11] && endFrame?.landmarks?.[23] && endFrame?.torsoAng !== null && endFrame?.torsoAng !== undefined ? formatDeg(endFrame.torsoAng) : '---');
             updateVideoAnalysisLabels();
             updateVideoMultiStrikePanel(data);
             const graphFrameIndex = Number(document.getElementById('videoFrameSlider')?.value || data.startFrame || 0);
@@ -24564,7 +24571,7 @@ service cloud.firestore {
             csv += `最高速フレーム,${data.peakFrame ?? ''}\n`;
             csv += `終了フレーム,${data.endFrame ?? ''}\n`;
             if (data.startFrame !== null && data.endFrame !== null && data.endFrame > data.startFrame) {
-                csv += `打突時間(ms),${Math.round(data.frames[data.endFrame].timeMs - data.frames[data.startFrame].timeMs)}\n`;
+                csv += `打突時間(ms),${(data.frames[data.endFrame].timeMs - data.frames[data.startFrame].timeMs).toFixed(1)}\n`;
             }
             csv += `正式ピーク時刻(ms),${data.metrics ? Math.round(Number(data.metrics.peakOffsetMs || 0)) : ''}\n`;
 	            csv += '\n';
@@ -24615,7 +24622,7 @@ service cloud.firestore {
             const start = data.startFrame !== null ? data.frames[data.startFrame] : null;
             const peak = Number.isFinite(data.peakFrame) ? data.frames[data.peakFrame] : null;
             const end = data.endFrame !== null ? data.frames[data.endFrame] : null;
-            const duration = start && end ? Math.round(end.timeMs - start.timeMs) : null;
+            const duration = start && end ? Math.round((end.timeMs - start.timeMs) * 10) / 10 : null;
             const diag = data.diagnostics || AppState.videoDiagnostics || {};
             const confidence = Number(diag.confidence || 0);
             const detectionRate = Number(diag.detectionRate || 0);
@@ -24667,7 +24674,7 @@ service cloud.firestore {
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4 text-center">
                     <div class="border rounded p-3"><div class="text-xs text-slate-500">打突時間</div><div class="text-2xl font-black text-blue-700 font-mono-num">${duration !== null ? `${duration}ms` : '---'}</div></div>
                     <div class="border rounded p-3"><div class="text-xs text-slate-500">正式ピーク時刻</div><div class="text-2xl font-black text-cyan-700 font-mono-num">${official.metrics ? Math.round(Number(official.metrics.peakOffsetMs || 0)) + 'ms' : '---'}</div></div>
-                    <div class="border rounded p-3"><div class="text-xs text-slate-500">右肘角</div><div class="text-2xl font-black text-purple-700 font-mono-num">${end?.rightAng ? end.rightAng.toFixed(1) : '---'}°</div></div>
+                    <div class="border rounded p-3"><div class="text-xs text-slate-500">右肘角</div><div class="text-2xl font-black text-purple-700 font-mono-num">${end?.rightAng > 0 ? end.rightAng.toFixed(1) : '---'}°</div></div>
                     <div class="border rounded p-3"><div class="text-xs text-slate-500">検出信頼度</div><div class="text-2xl font-black text-emerald-700 font-mono-num">${confidence ? Math.round(confidence * 100) : '---'}%</div></div>
                 </div>
                 <table><tbody>${rows.map(([label, value]) => `<tr><th>${label}</th><td>${value}</td></tr>`).join('')}</tbody></table>
@@ -24700,7 +24707,7 @@ service cloud.firestore {
             const peakFrameData = Number.isFinite(data.peakFrame) ? data.frames[data.peakFrame] : null;
             const endFrame = data.frames[data.endFrame];
             const slice = data.frames.slice(data.startFrame, data.endFrame + 1);
-            const durationMs = Math.round(endFrame.timeMs - startFrame.timeMs);
+            const durationMs = Math.round((endFrame.timeMs - startFrame.timeMs) * 10) / 10;
             const official = chooseOfficialMetrics(data.metricsBySource || {}, Params.officialSpeedSource);
             const wristMetrics = data.metricsBySource?.wrist || null;
             const tipMetrics = data.metricsBySource?.tip || null;
@@ -24811,7 +24818,7 @@ service cloud.firestore {
             const wristMetrics = metricsBySource.wrist || null;
             const tipMetrics = metricsBySource.tip || null;
             const tapeMetrics = metricsBySource.tape || null;
-            const durationMs = Math.round(Number(strike.durationMs || (endFrame.timeMs - startFrame.timeMs) || 0));
+            const durationMs = Math.round(Number(strike.durationMs ?? (endFrame.timeMs - startFrame.timeMs) ?? 0) * 10) / 10;
             const xValues = slice.map(frame => frame.landmarks?.[16]?.x).filter(value => Number.isFinite(value));
             const trajectorySway = xValues.length ? ((Math.max(...xValues) - Math.min(...xValues)) * 100).toFixed(1) : '0.0';
             const avgVisibility = Number(strike.avgVisibility || (slice.length ? slice.reduce((sum, frame) => sum + Number(frame.visibility || frame.poseConfidence || 0), 0) / slice.length : 0));

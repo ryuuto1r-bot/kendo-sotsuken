@@ -2179,15 +2179,36 @@
         return inter / Math.max(1, areaA + areaB - inter);
       }
 
+      function anatomicalCocoIndices(mirrored = state.mirrorView) {
+        return mirrored
+          ? {
+              rightShoulder: COCO.leftShoulder,
+              rightElbow: COCO.leftElbow,
+              rightWrist: COCO.leftWrist,
+              leftShoulder: COCO.rightShoulder,
+              leftHip: COCO.rightHip,
+              rightHip: COCO.leftHip
+            }
+          : {
+              rightShoulder: COCO.rightShoulder,
+              rightElbow: COCO.rightElbow,
+              rightWrist: COCO.rightWrist,
+              leftShoulder: COCO.leftShoulder,
+              leftHip: COCO.leftHip,
+              rightHip: COCO.rightHip
+            };
+      }
+
       function analyzePose(pose, now) {
         if (!pose?.keypoints) return null;
         const kp = pose.keypoints;
-        const rightShoulder = kp[COCO.rightShoulder];
-        const rightElbow = kp[COCO.rightElbow];
-        const rightWrist = kp[COCO.rightWrist];
-        const leftShoulder = kp[COCO.leftShoulder];
-        const leftHip = kp[COCO.leftHip];
-        const rightHip = kp[COCO.rightHip];
+        const idx = anatomicalCocoIndices(state.mirrorView);
+        const rightShoulder = kp[idx.rightShoulder];
+        const rightElbow = kp[idx.rightElbow];
+        const rightWrist = kp[idx.rightWrist];
+        const leftShoulder = kp[idx.leftShoulder];
+        const leftHip = kp[idx.leftHip];
+        const rightHip = kp[idx.rightHip];
 
         if (!pointOk(rightShoulder) || !pointOk(rightElbow) || !pointOk(rightWrist) || !pointOk(leftShoulder)) return null;
 
@@ -2666,11 +2687,12 @@
         });
 
         ctx.shadowBlur = 0;
+        const idx = anatomicalCocoIndices(state.mirrorView);
         kp.slice(0, 13).forEach((point, index) => {
           if (!pointOk(point)) return;
-          const radius = [COCO.rightWrist, COCO.rightElbow, COCO.rightShoulder].includes(index) ? 7 : 5;
+          const radius = [idx.rightWrist, idx.rightElbow, idx.rightShoulder].includes(index) ? 7 : 5;
           ctx.beginPath();
-          ctx.fillStyle = index === COCO.rightWrist ? '#facc15' : color;
+          ctx.fillStyle = index === idx.rightWrist ? '#facc15' : color;
           ctx.arc(point.x, point.y, radius * state.dpr, 0, Math.PI * 2);
           ctx.fill();
         });
@@ -3595,7 +3617,7 @@
               try { await videoElement.decode(); } catch (_) {}
             }
 
-            const input = captureSourceFrame(videoElement, state.mirrorView);
+            const input = captureSourceFrame(videoElement, false);
             const videoRect = getContainRect(input.videoWidth, input.videoHeight);
             const rawTip = analyzer.useTape ? detectTapeTip(input.imageData, state.tapeColor) : null;
             const tip = rawTip ? modelPointToCanvasPoint(rawTip, input.letterbox, videoRect, input.videoWidth, input.videoHeight) : null;
