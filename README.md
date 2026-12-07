@@ -5,7 +5,7 @@
 
 - **公開ページ（GitHub Pages）**: https://ryuuto1r-bot.github.io/kendo-sotsuken/
 - **研究説明ページ**: https://ryuuto1r-bot.github.io/kendo-sotsuken/research/
-- **公開設定メモ**: `PUBLIC_DEPLOY.md` / OneDrive連携設定: `MICROSOFT_ONEDRIVE_SETUP.md`
+- **公開設定メモ**: `PUBLIC_DEPLOY.md`
 
 採用方針と構成
 --------------

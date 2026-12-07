@@ -7698,8 +7698,7 @@ service cloud.firestore {
         const optionalScriptPromises = new Map();
         const optionalScripts = Object.freeze({
             chart: { src: './vendor/chartjs/chart.umd.js', ready: () => !!window.Chart },
-            excel: { src: './vendor/exceljs/exceljs.min.js', ready: () => !!window.ExcelJS },
-            msal: { src: './vendor/msal-browser/msal-browser.min.js', ready: () => !!window.msal?.PublicClientApplication }
+            excel: { src: './vendor/exceljs/exceljs.min.js', ready: () => !!window.ExcelJS }
         });
 
         function loadOptionalScript(name) {
@@ -7733,7 +7732,6 @@ service cloud.firestore {
 
         const ensureChartJs = () => loadOptionalScript('chart');
         const ensureExcelJs = () => loadOptionalScript('excel');
-        const ensureMsal = () => loadOptionalScript('msal');
 
         const AppState = {
             isCameraRunning: false,
@@ -8030,18 +8028,7 @@ service cloud.firestore {
             researchExcelAutoUpdate: false,
             researchExcelUpdating: false,
             researchExcelUpdateTimer: null,
-            researchLastExcelUpdatedAt: '',
-            microsoftInstance: null,
-            microsoftClientId: '',
-            microsoftAccount: null,
-            microsoftDriveItemId: '',
-            microsoftDriveWebUrl: '',
-            microsoftShareUrl: '',
-            microsoftFileName: 'kendo_research_data_20260618.xlsx',
-            microsoftAutoSync: false,
-            microsoftSyncing: false,
-            microsoftSyncTimer: null,
-            microsoftLastSyncAt: ''
+            researchLastExcelUpdatedAt: ''
         };
 
         const Params = {
@@ -12000,357 +11987,6 @@ service cloud.firestore {
             }, 1600);
         }
 
-        const MICROSOFT_GRAPH_SCOPES = Object.freeze(['User.Read', 'Files.ReadWrite']);
-        const MICROSOFT_DEFAULT_FILE_NAME = researchExcelFileName();
-
-        function microsoftRedirectUri() {
-            return `${location.origin}${location.pathname}`;
-        }
-
-        function microsoftFileName(value) {
-            let name = String(value || MICROSOFT_DEFAULT_FILE_NAME)
-                .trim()
-                .replace(/[\\/:*?"<>|]/g, '_')
-                .slice(0, 90);
-            if (!name) name = MICROSOFT_DEFAULT_FILE_NAME;
-            if (!/\.xlsx$/i.test(name)) name += '.xlsx';
-            return name;
-        }
-
-        function loadMicrosoftSettings() {
-            try {
-                const saved = JSON.parse(safeStorageGet('kendoMicrosoftOneDrive') || '{}');
-                return {
-                    clientId: String(saved.clientId || '').trim(),
-                    fileName: microsoftFileName(saved.fileName),
-                    driveItemId: String(saved.driveItemId || ''),
-                    driveWebUrl: String(saved.driveWebUrl || ''),
-                    shareUrl: String(saved.shareUrl || ''),
-                    lastSyncAt: String(saved.lastSyncAt || ''),
-                    autoSync: saved.autoSync === true
-                };
-            } catch (_) {
-                return { clientId: '', fileName: MICROSOFT_DEFAULT_FILE_NAME, driveItemId: '', driveWebUrl: '', shareUrl: '', lastSyncAt: '', autoSync: false };
-            }
-        }
-
-        function saveMicrosoftSettingsFromUi() {
-            const clientInput = document.getElementById('microsoftClientIdInput');
-            const clientId = String(clientInput ? clientInput.value : (AppState.microsoftClientId || '')).trim();
-            const fileName = microsoftFileName(document.getElementById('microsoftFileNameInput')?.value || AppState.microsoftFileName);
-            AppState.microsoftClientId = clientId;
-            AppState.microsoftFileName = fileName;
-            const fileInput = document.getElementById('microsoftFileNameInput');
-            if (fileInput && fileInput.value !== fileName) fileInput.value = fileName;
-            safeStorageSet('kendoMicrosoftOneDrive', JSON.stringify({
-                clientId,
-                fileName,
-                driveItemId: AppState.microsoftDriveItemId || '',
-                driveWebUrl: AppState.microsoftDriveWebUrl || '',
-                shareUrl: AppState.microsoftShareUrl || '',
-                lastSyncAt: AppState.microsoftLastSyncAt || '',
-                autoSync: !!AppState.microsoftAutoSync
-            }));
-            return { clientId, fileName };
-        }
-
-        function updateMicrosoftStatus(status = '', detail = '', tone = 'slate') {
-            const connected = !!AppState.microsoftAccount;
-            const badge = document.getElementById('microsoftStatusBadge');
-            if (badge) {
-                badge.textContent = status || (connected ? '接続済み' : '未接続');
-                const styles = {
-                    slate: 'bg-slate-100 text-slate-700 border border-slate-200 px-3 py-1 rounded-full text-xs font-black',
-                    blue: 'bg-blue-50 text-blue-700 border border-blue-100 px-3 py-1 rounded-full text-xs font-black',
-                    green: 'bg-emerald-50 text-emerald-700 border border-emerald-100 px-3 py-1 rounded-full text-xs font-black',
-                    amber: 'bg-amber-50 text-amber-700 border border-amber-100 px-3 py-1 rounded-full text-xs font-black',
-                    red: 'bg-red-50 text-red-700 border border-red-100 px-3 py-1 rounded-full text-xs font-black'
-                };
-                badge.className = styles[tone] || styles.slate;
-            }
-            const text = document.getElementById('microsoftStatusText');
-            if (text && detail) {
-                text.textContent = detail;
-                text.className = `research-excel-status mt-3 ${tone === 'green' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : tone === 'red' ? 'border-red-200 bg-red-50 text-red-800' : tone === 'amber' ? 'border-amber-200 bg-amber-50 text-amber-800' : ''}`;
-            }
-            safeText('microsoftAccountLabel', AppState.microsoftAccount?.username || AppState.microsoftAccount?.name || '---');
-            safeText('microsoftFileLabel', AppState.microsoftDriveWebUrl ? AppState.microsoftFileName : '---');
-            safeText('microsoftLastSyncLabel', AppState.microsoftLastSyncAt ? new Date(AppState.microsoftLastSyncAt).toLocaleString('ja-JP') : '---');
-            safeText('microsoftRedirectUriLabel', microsoftRedirectUri());
-            const hasFile = !!AppState.microsoftDriveWebUrl;
-            ['microsoftOpenAppBtn', 'microsoftOpenWebBtn', 'microsoftShareBtn'].forEach(id => {
-                const button = document.getElementById(id);
-                if (button) button.disabled = !hasFile;
-            });
-            const syncButton = document.getElementById('microsoftSyncBtn');
-            if (syncButton) syncButton.disabled = AppState.microsoftSyncing || !connected;
-        }
-
-        function applyMicrosoftSettingsToUi() {
-            const saved = loadMicrosoftSettings();
-            AppState.microsoftClientId = saved.clientId;
-            AppState.microsoftFileName = saved.fileName;
-            AppState.microsoftDriveItemId = saved.driveItemId;
-            AppState.microsoftDriveWebUrl = saved.driveWebUrl;
-            AppState.microsoftShareUrl = saved.shareUrl;
-            AppState.microsoftLastSyncAt = saved.lastSyncAt;
-            AppState.microsoftAutoSync = saved.autoSync;
-            const clientInput = document.getElementById('microsoftClientIdInput');
-            const fileInput = document.getElementById('microsoftFileNameInput');
-            const autoToggle = document.getElementById('microsoftAutoSyncToggle');
-            if (clientInput) clientInput.value = saved.clientId;
-            if (fileInput) fileInput.value = saved.fileName;
-            if (autoToggle) autoToggle.checked = saved.autoSync;
-            updateMicrosoftStatus('', saved.clientId ? '保存済みの設定を確認しています。' : 'クライアントIDを設定し、Microsoftに接続してください。パスワードはこのアプリに保存しません。', saved.clientId ? 'blue' : 'slate');
-        }
-
-        async function initializeMicrosoftOneDrive(options = {}) {
-            const { clientId } = saveMicrosoftSettingsFromUi();
-            if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clientId)) {
-                throw new Error('MicrosoftのクライアントIDを正しく入力してください');
-            }
-            await ensureMsal();
-            if (AppState.microsoftInstance && AppState.microsoftInstanceClientId === clientId && !options.force) return AppState.microsoftInstance;
-            const instance = new msal.PublicClientApplication({
-                auth: {
-                    clientId,
-                    authority: 'https://login.microsoftonline.com/common',
-                    redirectUri: microsoftRedirectUri(),
-                    postLogoutRedirectUri: microsoftRedirectUri(),
-                    navigateToLoginRequestUrl: false
-                },
-                cache: { cacheLocation: 'localStorage' },
-                system: { allowNativeBroker: false }
-            });
-            await instance.initialize();
-            const redirectResult = await instance.handleRedirectPromise();
-            const account = redirectResult?.account || instance.getActiveAccount() || instance.getAllAccounts()[0] || null;
-            if (account) instance.setActiveAccount(account);
-            AppState.microsoftInstance = instance;
-            AppState.microsoftInstanceClientId = clientId;
-            AppState.microsoftAccount = account;
-            saveMicrosoftSettingsFromUi();
-            updateMicrosoftStatus(account ? '接続済み' : '未接続', account ? `${account.username || account.name} でOneDriveへ接続しています。` : 'Microsoftに接続すると、研究用ExcelをOneDriveへ保存できます。', account ? 'green' : 'slate');
-            return instance;
-        }
-
-        async function connectMicrosoftOneDrive() {
-            try {
-                updateMicrosoftStatus('接続中', 'Microsoftのログイン画面を開いています。', 'blue');
-                const instance = await initializeMicrosoftOneDrive({ force: true });
-                let result;
-                try {
-                    result = await instance.loginPopup({ scopes: MICROSOFT_GRAPH_SCOPES, prompt: 'select_account' });
-                } catch (error) {
-                    const message = String(error?.errorCode || error?.message || error);
-                    if (/popup|empty_window|window_error/i.test(message)) {
-                        await instance.loginRedirect({ scopes: MICROSOFT_GRAPH_SCOPES, prompt: 'select_account' });
-                        return false;
-                    }
-                    throw error;
-                }
-                AppState.microsoftAccount = result.account;
-                instance.setActiveAccount(result.account);
-                saveMicrosoftSettingsFromUi();
-                updateMicrosoftStatus('接続済み', `${result.account?.username || result.account?.name || 'Microsoftアカウント'} で接続しました。「Excelを作成・更新」を押してください。`, 'green');
-                showToast('Microsoftへ接続しました', 'green');
-                return true;
-            } catch (error) {
-                if (!String(error?.message || '').includes('クライアントID')) console.error('Microsoft接続エラー', error);
-                updateMicrosoftStatus('接続失敗', `Microsoftへ接続できません: ${error.message || error}`, 'red');
-                showToast('Microsoftへ接続できませんでした', 'red');
-                return false;
-            }
-        }
-
-        async function microsoftAccessToken(interactive = false) {
-            const instance = AppState.microsoftInstance || await initializeMicrosoftOneDrive();
-            let account = AppState.microsoftAccount || instance.getActiveAccount() || instance.getAllAccounts()[0] || null;
-            if (!account && interactive) {
-                const result = await instance.loginPopup({ scopes: MICROSOFT_GRAPH_SCOPES, prompt: 'select_account' });
-                account = result.account;
-                instance.setActiveAccount(account);
-                AppState.microsoftAccount = account;
-            }
-            if (!account) throw new Error('Microsoftへの再接続が必要です');
-            try {
-                const result = await instance.acquireTokenSilent({ scopes: MICROSOFT_GRAPH_SCOPES, account });
-                return result.accessToken;
-            } catch (error) {
-                if (!interactive) throw new Error('Microsoftへの再接続が必要です');
-                const result = await instance.acquireTokenPopup({ scopes: MICROSOFT_GRAPH_SCOPES, account });
-                return result.accessToken;
-            }
-        }
-
-        async function microsoftGraphRequest(path, options = {}) {
-            const token = await microsoftAccessToken(!!options.interactive);
-            const response = await fetch(`https://graph.microsoft.com/v1.0${path}`, {
-                method: options.method || 'GET',
-                headers: {
-                    Authorization: `Bearer ${token}`,
-                    ...(options.body instanceof Blob ? { 'Content-Type': options.body.type || 'application/octet-stream' } : options.body ? { 'Content-Type': 'application/json' } : {}),
-                    ...(options.headers || {})
-                },
-                body: options.body instanceof Blob ? options.body : options.body ? JSON.stringify(options.body) : undefined
-            });
-            if (!response.ok) {
-                let detail = '';
-                try {
-                    const payload = await response.json();
-                    detail = payload?.error?.message || payload?.error?.code || '';
-                } catch (_) {
-                    detail = await response.text().catch(() => '');
-                }
-                const error = new Error(detail || `Microsoft Graph ${response.status}`);
-                error.status = response.status;
-                throw error;
-            }
-            if (response.status === 204) return null;
-            return response.json();
-        }
-
-        async function syncMicrosoftResearchWorkbook(options = {}) {
-            if (AppState.microsoftSyncing) return false;
-            AppState.microsoftSyncing = true;
-            updateMicrosoftStatus('同期中', '研究用Excelを生成してOneDriveへ保存しています。', 'blue');
-            try {
-                saveMicrosoftSettingsFromUi();
-                if (!AppState.microsoftAccount) {
-                    await initializeMicrosoftOneDrive();
-                    if (!AppState.microsoftAccount && options.interactive) await connectMicrosoftOneDrive();
-                }
-                if (!AppState.microsoftAccount) throw new Error('Microsoftへの接続が必要です');
-                const blob = await buildResearchWorkbookBlob();
-                let item;
-                if (AppState.microsoftDriveItemId) {
-                    try {
-                        item = await microsoftGraphRequest(`/me/drive/items/${encodeURIComponent(AppState.microsoftDriveItemId)}/content`, { method: 'PUT', body: blob, interactive: !!options.interactive });
-                    } catch (error) {
-                        if (error.status !== 404) throw error;
-                        AppState.microsoftDriveItemId = '';
-                    }
-                }
-                if (!item) {
-                    item = await microsoftGraphRequest(`/me/drive/root:/${encodeURIComponent(AppState.microsoftFileName)}:/content`, { method: 'PUT', body: blob, interactive: !!options.interactive });
-                }
-                AppState.microsoftDriveItemId = item?.id || AppState.microsoftDriveItemId;
-                AppState.microsoftDriveWebUrl = item?.webUrl || AppState.microsoftDriveWebUrl;
-                AppState.microsoftLastSyncAt = new Date().toISOString();
-                saveMicrosoftSettingsFromUi();
-                updateMicrosoftStatus('同期済み', `${AppState.microsoftFileName} を更新しました。ExcelアプリまたはOneDriveで同じファイルを開けます。`, 'green');
-                if (!options.silent) showToast('OneDriveのExcelを更新しました', 'green');
-                return true;
-            } catch (error) {
-                console.error('OneDrive Excel同期エラー', error);
-                updateMicrosoftStatus('同期失敗', `OneDriveのExcelを更新できません: ${error.message || error}`, 'red');
-                if (!options.silent) showToast('OneDrive同期に失敗しました', 'red');
-                return false;
-            } finally {
-                AppState.microsoftSyncing = false;
-                updateMicrosoftStatus(AppState.microsoftDriveWebUrl ? '同期済み' : (AppState.microsoftAccount ? '接続済み' : '未接続'), '', AppState.microsoftDriveWebUrl ? 'green' : (AppState.microsoftAccount ? 'blue' : 'slate'));
-            }
-        }
-
-        function scheduleMicrosoftExcelAutoUpdate() {
-            if (!AppState.microsoftAutoSync || !AppState.microsoftAccount) return;
-            clearTimeout(AppState.microsoftSyncTimer);
-            AppState.microsoftSyncTimer = setTimeout(() => {
-                syncMicrosoftResearchWorkbook({ silent: true, interactive: false });
-            }, 3500);
-        }
-
-        function setMicrosoftAutoSync(enabled) {
-            AppState.microsoftAutoSync = !!enabled;
-            const toggle = document.getElementById('microsoftAutoSyncToggle');
-            if (toggle && toggle.checked !== AppState.microsoftAutoSync) toggle.checked = AppState.microsoftAutoSync;
-            saveMicrosoftSettingsFromUi();
-            updateMicrosoftStatus(AppState.microsoftAccount ? '接続済み' : '未接続', enabled ? '自動同期を有効にしました。記録保存後にOneDriveのExcelを更新します。' : '自動同期を停止しました。必要な時は「Excelを作成・更新」を押してください。', enabled ? 'green' : 'slate');
-        }
-
-        async function createMicrosoftShareLink() {
-            if (!AppState.microsoftDriveItemId && !(await syncMicrosoftResearchWorkbook({ interactive: true }))) return false;
-            if (!confirm('OneDriveの研究用Excelに、リンクを知っている人が閲覧できる共有リンクを作成します。続けますか？')) return false;
-            try {
-                let result;
-                try {
-                    result = await microsoftGraphRequest(`/me/drive/items/${encodeURIComponent(AppState.microsoftDriveItemId)}/createLink`, {
-                        method: 'POST',
-                        body: { type: 'view', scope: 'anonymous', retainInheritedPermissions: true },
-                        interactive: true
-                    });
-                } catch (error) {
-                    result = await microsoftGraphRequest(`/me/drive/items/${encodeURIComponent(AppState.microsoftDriveItemId)}/createLink`, {
-                        method: 'POST',
-                        body: { type: 'view', retainInheritedPermissions: true },
-                        interactive: true
-                    });
-                }
-                const url = result?.link?.webUrl;
-                if (!url) throw new Error('共有リンクを取得できません');
-                AppState.microsoftShareUrl = url;
-                saveMicrosoftSettingsFromUi();
-                try {
-                    await navigator.clipboard.writeText(url);
-                    showToast('閲覧リンクをコピーしました', 'green');
-                } catch (_) {
-                    prompt('閲覧リンクをコピーしてください', url);
-                }
-                updateMicrosoftStatus('共有可能', '読み取り専用リンクを作成しました。リンクを知っている人だけに共有してください。', 'green');
-                return true;
-            } catch (error) {
-                updateMicrosoftStatus('共有失敗', `共有リンクを作成できません: ${error.message || error}`, 'red');
-                showToast('共有リンクを作成できませんでした', 'red');
-                return false;
-            }
-        }
-
-        function openMicrosoftWorkbook(mode = 'web') {
-            const url = AppState.microsoftDriveWebUrl;
-            if (!url) return showToast('先にOneDriveのExcelを作成してください', 'yellow');
-            if (mode === 'app') {
-                location.href = `ms-excel:ofe|u|${url}`;
-                return;
-            }
-            window.open(url, '_blank', 'noopener,noreferrer');
-        }
-
-        async function disconnectMicrosoftOneDrive() {
-            if (!confirm('この端末のMicrosoft接続を解除しますか？OneDrive上のExcelは削除されません。')) return;
-            try {
-                if (AppState.microsoftInstance?.clearCache) await AppState.microsoftInstance.clearCache({ account: AppState.microsoftAccount || undefined });
-            } catch (error) {
-                console.warn('Microsoft認証キャッシュを削除できません', error);
-            }
-            AppState.microsoftAccount = null;
-            AppState.microsoftInstance = null;
-            AppState.microsoftInstanceClientId = '';
-            AppState.microsoftClientId = '';
-            AppState.microsoftDriveItemId = '';
-            AppState.microsoftDriveWebUrl = '';
-            AppState.microsoftShareUrl = '';
-            AppState.microsoftLastSyncAt = '';
-            AppState.microsoftAutoSync = false;
-            const clientInput = document.getElementById('microsoftClientIdInput');
-            if (clientInput) clientInput.value = '';
-            saveMicrosoftSettingsFromUi();
-            const toggle = document.getElementById('microsoftAutoSyncToggle');
-            if (toggle) toggle.checked = false;
-            updateMicrosoftStatus('未接続', 'Microsoft接続を解除しました。OneDrive上のExcelはそのまま残っています。', 'slate');
-        }
-
-        async function restoreMicrosoftOneDrive() {
-            applyMicrosoftSettingsToUi();
-            if (!AppState.microsoftClientId) return false;
-            try {
-                await initializeMicrosoftOneDrive();
-                return !!AppState.microsoftAccount;
-            } catch (error) {
-                console.warn('Microsoft接続を復元できません', error);
-                updateMicrosoftStatus('要設定', `Microsoft設定を確認してください: ${error.message || error}`, 'amber');
-                return false;
-            }
-        }
 
         function updateFirebaseStatus(status = '未接続', detail = '') {
             const ready = !!AppState.firebaseReady;
@@ -26177,24 +25813,6 @@ service cloud.firestore {
         if (researchExcelAutoToggle) researchExcelAutoToggle.addEventListener('change', event => {
             setResearchExcelAutoUpdate(event.target.checked);
         });
-        const microsoftConnectBtn = document.getElementById('microsoftConnectBtn');
-        if (microsoftConnectBtn) microsoftConnectBtn.addEventListener('click', connectMicrosoftOneDrive);
-        const microsoftSyncBtn = document.getElementById('microsoftSyncBtn');
-        if (microsoftSyncBtn) microsoftSyncBtn.addEventListener('click', () => syncMicrosoftResearchWorkbook({ interactive: true }));
-        const microsoftOpenAppBtn = document.getElementById('microsoftOpenAppBtn');
-        if (microsoftOpenAppBtn) microsoftOpenAppBtn.addEventListener('click', () => openMicrosoftWorkbook('app'));
-        const microsoftOpenWebBtn = document.getElementById('microsoftOpenWebBtn');
-        if (microsoftOpenWebBtn) microsoftOpenWebBtn.addEventListener('click', () => openMicrosoftWorkbook('web'));
-        const microsoftShareBtn = document.getElementById('microsoftShareBtn');
-        if (microsoftShareBtn) microsoftShareBtn.addEventListener('click', createMicrosoftShareLink);
-        const microsoftDisconnectBtn = document.getElementById('microsoftDisconnectBtn');
-        if (microsoftDisconnectBtn) microsoftDisconnectBtn.addEventListener('click', disconnectMicrosoftOneDrive);
-        const microsoftAutoSyncToggle = document.getElementById('microsoftAutoSyncToggle');
-        if (microsoftAutoSyncToggle) microsoftAutoSyncToggle.addEventListener('change', event => setMicrosoftAutoSync(event.target.checked));
-        ['microsoftClientIdInput', 'microsoftFileNameInput'].forEach(id => {
-            const input = document.getElementById(id);
-            if (input) input.addEventListener('change', saveMicrosoftSettingsFromUi);
-        });
 
         async function handleCameraSelectionChange(e) {
             setSelectedCamera(e.target.value);
@@ -26557,9 +26175,6 @@ service cloud.firestore {
         window.connectResearchExcelFile = connectResearchExcelFile;
         window.updateConnectedResearchExcel = updateConnectedResearchExcel;
         window.disconnectResearchExcelFile = disconnectResearchExcelFile;
-        window.connectMicrosoftOneDrive = connectMicrosoftOneDrive;
-        window.syncMicrosoftResearchWorkbook = syncMicrosoftResearchWorkbook;
-        window.createMicrosoftShareLink = createMicrosoftShareLink;
         window.clearHistory = clearHistory;
         window.resetSettings = resetSettings;
         if (['127.0.0.1', 'localhost'].includes(location.hostname) || new URLSearchParams(location.search).has('debug')) {
