@@ -12,7 +12,7 @@ const APP_SHELL = [
   './research/demo-data.js',
   './manifest.webmanifest',
   './icon.svg',
-  './assets/app-tailwind.css?v=162',
+  './assets/app-tailwind.css?v=163',
   './video-editor-runtime.js?v=20261005',
   './video-editor.css?v=20261103',
   './ui-simple.css?v=20261116-fps',
@@ -59,7 +59,10 @@ self.addEventListener('fetch', event => {
         const copy = response.clone();
         if (response.ok) caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
         return response;
-      }).catch(() => {
+      }).catch(async () => {
+        const direct = await caches.match(request, { ignoreSearch: true });
+        if (direct) return direct;
+        if (url.pathname.endsWith('/research/history.html')) return caches.match('./research/history.html');
         if (url.pathname.endsWith('/research/') || url.pathname.endsWith('/research/index.html')) return caches.match('./research/index.html');
         return caches.match('./index.html');
       })

@@ -17,14 +17,14 @@ open_camera_browser() {
 }
 
 if lsof -PiTCP:"${PORT}" -sTCP:LISTEN -t >/dev/null 2>&1; then
-  echo "Kendo Virtual Coach is already running."
+  echo "剣道卒研ローカルサーバーは既に起動しています。"
   echo "Opening ${URL}"
   open_camera_browser
   exit 0
 fi
 
-echo "Starting Kendo Virtual Coach on ${URL}"
+echo "Starting 剣道卒研 on ${URL}"
 echo "Keep this Terminal window open while using the camera."
 open_camera_browser
 
-python3 -m http.server "${PORT}" --bind 127.0.0.1
+PORT="${PORT}" HOST="127.0.0.1" python3 serve-kendo.py

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>開発メモ | 剣道卒研 情報センター</title>
+    <title>開発メモ | 剣道卒研 研究説明</title>
     <meta name="description" content="剣道卒研 の開発メモ、機能の変化、判断理由、今後の予定">
     <meta name="theme-color" content="#0f172a">
     <link rel="icon" href="../icon.svg" type="image/svg+xml">
@@ -190,6 +190,7 @@
             padding: 24px;
             margin-bottom: 18px;
             box-shadow: var(--shadow);
+            scroll-margin-top: 76px;
         }
         h2 {
             margin: 0 0 12px;
@@ -299,6 +300,9 @@
             font-size: 12px;
             text-transform: uppercase;
         }
+        th:first-child, td:first-child {
+            white-space: nowrap;
+        }
 
         .decision-grid, .feature-grid {
             display: grid;
@@ -342,7 +346,7 @@
                 <span>剣道卒研</span>
             </a>
             <div class="top-actions">
-                <a class="pill primary" href="./">卒研情報センター</a>
+                <a class="pill primary" href="./">研究説明</a>
                 <a class="pill" href="../index.html">解析アプリ</a>
                 <a class="pill" href="../yolo.html">YOLO比較版</a>
             </div>
@@ -396,7 +400,7 @@
                     <div class="summary-card"><strong>本採用</strong><span>MediaPipe Pose Landmarker中心</span></div>
                     <div class="summary-card"><strong>正式測定</strong><span>高fps動画解析 + 手動補正</span></div>
                     <div class="summary-card"><strong>主指標</strong><span>打突時間・ピーク時刻・角度</span></div>
-                    <div class="summary-card"><strong>研究説明</strong><span>卒研情報センターに分離</span></div>
+                    <div class="summary-card"><strong>研究説明</strong><span>測定原理ページに分離</span></div>
                 </div>
             </section>
 
@@ -510,13 +514,27 @@
                         <div class="phase-index">Phase 8<span>卒研分離</span></div>
                         <div>
                             <h3>卒研説明は別ページに分けた</h3>
-                            <p>解析アプリの中に研究説明まで入れると、練習中の画面が複雑になる。そのため、研究説明は卒研情報センターとして分けた。</p>
+                            <p>解析アプリの中に研究説明まで入れると、練習中の画面が複雑になる。そのため、研究説明ページとして分離した。</p>
                             <ul>
-                                <li>/research/ に卒研情報センターを作った。</li>
-                                <li>検索、メニュー分類、FAQ、用語集を入れた。</li>
-                                <li>研究課題、関連技術、実験プロトコル、卒論章立ても整理した。</li>
+                                <li>research/ に測定原理・区間判定・算出式を図解する研究説明ページを作った。</li>
+                                <li>240 fps実測データに基づく骨格・速度波形のインタラクティブ再生を入れた。</li>
+                                <li>練習画面と研究説明の役割を明確に分けた。</li>
                             </ul>
-                            <div class="tag-row"><span class="tag green">研究説明</span><span class="tag">検索</span><span class="tag">別サイト化</span></div>
+                            <div class="tag-row"><span class="tag green">研究説明</span><span class="tag">波形デモ</span><span class="tag">別ページ化</span></div>
+                        </div>
+                    </article>
+
+                    <article class="phase" data-category="measurement research">
+                        <div class="phase-index">Phase 9<span>剣先追跡・fps比較</span></div>
+                        <div>
+                            <h3>色テープによる竹刀先端追跡とフレームレート別閾値の確立</h3>
+                            <p>手首速度だけでは竹刀の振り下ろし収束を直接捉えにくいため、竹刀先端の色テープをHSV色空間で追跡し、実効fpsに応じた終了閾値を導入した。</p>
+                            <ul>
+                                <li>開始は最高速度の3%以上・約12.5 ms継続、終了はピーク後に初めて閾値以下（240 fpsで2.5%、60 fpsで6%等）となるコマとした。</li>
+                                <li>iPhone 240 fpsと高速度カメラ250 fpsのメトロノーム計時比較（差6 ms）、および正面素振り20試行の240 fps・60 fps相当比較を実施した。</li>
+                                <li>GitHub Pagesによる公開環境も整備し、端末を問わずブラウザで確認できるようにした。</li>
+                            </ul>
+                            <div class="tag-row"><span class="tag green">色テープ追跡</span><span class="tag">240fps/60fps比較</span><span class="tag">公開完了</span></div>
                         </div>
                     </article>
                 </div>
@@ -553,7 +571,7 @@
                         <tr><td>信頼性</td><td>姿勢信頼度、骨格飛び、速度異常、時間異常のチェック</td><td>数字が出ても、明らかにおかしい値はそのまま使わないようにするため。</td></tr>
                         <tr><td>可視化</td><td>骨格、角度ライン、速度/角度グラフ、3Dモデル</td><td>どの関節や線を基準にしているかを、見た目で説明できるようにするため。</td></tr>
                         <tr><td>記録</td><td>履歴、CSV、レポート、正式記録保存</td><td>1本だけで判断せず、複数回の動きを比べられるようにするため。</td></tr>
-                        <tr><td>研究説明</td><td>卒研情報センター、検索、FAQ、用語集、開発メモ</td><td>アプリを使う画面と、卒研として説明する画面を分けるため。</td></tr>
+                        <tr><td>研究説明</td><td>測定原理図解、240 fps波形再生デモ、開発メモ</td><td>アプリを使う画面と、卒研として説明する画面を分けるため。</td></tr>
                     </tbody>
                 </table>
             </section>
@@ -595,28 +613,27 @@
 
             <section id="roadmap">
                 <div class="section-kicker">07 / ROADMAP</div>
-                <h2>次にやること</h2>
+                <h2>今後の検証・展開課題</h2>
                 <table>
                     <thead>
                         <tr><th>優先度</th><th>やること</th><th>なぜ必要か</th></tr>
                     </thead>
                     <tbody>
-                        <tr><td>高</td><td>iPhone高fps動画で10本以上測ってみる</td><td>1本だけでは分からないので、測定値がどれくらい安定するか確認する。</td></tr>
-                        <tr><td>高</td><td>開始/終了フレーム補正が記録に反映されるか確認する</td><td>先生に見せる値は、自動判定だけでなく補正後の正式値にしたいから。</td></tr>
-                        <tr><td>中</td><td>先生評価との照合をする</td><td>アプリの数値と、実際の指導者の見方がどこまで合うか確認するため。</td></tr>
-                        <tr><td>中</td><td>竹刀先端テープ検出を検証する</td><td>右手首速度だけでなく、より剣先速度に近い値を出したいため。</td></tr>
-                        <tr><td>中</td><td>公開URL化する</td><td>先生や協力者に渡しやすくし、同じ環境で見てもらえるようにするため。</td></tr>
+                        <tr><td>高</td><td>独立した基準測定系との時間・角度の絶対精度検証</td><td>評価者による高fps映像の独立目視基準や角度基準と照合し、開始・終了のずれと角度誤差を定量評価するため。</td></tr>
+                        <tr><td>高</td><td>複数の剣道部員を対象とした反復実験</td><td>撮影距離・方向・照明をそろえて被験者数を増やし、再現性と練習支援効果を検証するため。</td></tr>
+                        <tr><td>中</td><td>指導者評価との照合</td><td>システムが取得した打突時間・姿勢角度の変化と、指導者の着眼点との対応を確認するため。</td></tr>
+                        <tr><td>中</td><td>反応時間測定における刺激提示・撮影遅延の評価</td><td>音・光の合図提示からカメラ取り込みまでの端末遅延を同一記録系で確認し、反応時間評価の妥当性を高めるため。</td></tr>
                     </tbody>
                 </table>
                 <div class="note warn">
-                    今は新機能を増やすより、同じ条件で測ったときにどのくらい安定するかを確認する段階である。
+                    240 fps映像による素振り20試行計測・60 fps相当比較およびWeb公開までは完了しており、次は独立基準との絶対精度検証と複数被験者での評価段階である。
                 </div>
             </section>
         </main>
     </div>
 
     <footer class="footer">
-        剣道卒研 開発メモ. 卒研情報センター: <a href="./">research/index.html</a>
+        剣道卒研 開発メモ. 研究説明: <a href="./">research/index.html</a>
     </footer>
 
     <script>

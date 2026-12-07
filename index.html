@@ -10,7 +10,7 @@
     <link rel="manifest" href="./manifest.webmanifest">
     <link rel="icon" href="./icon.svg" type="image/svg+xml">
     
-    <link rel="stylesheet" href="./assets/app-tailwind.css?v=162">
+    <link rel="stylesheet" href="./assets/app-tailwind.css?v=163">
     <link rel="stylesheet" href="./vendor/fontawesome/css/all.min.css">
     <script async src="./vendor/mediapipe/camera_utils/camera_utils.js"></script>
     <script async src="./vendor/mediapipe/control_utils/control_utils.js"></script>
@@ -552,7 +552,8 @@
         body.practice-focus #videoColumn { height: 100vh; }
         body.practice-focus #videoContainer { width: 100vw; height: 100vh; aspect-ratio: auto; border: 0; border-radius: 0; }
         body.practice-focus #measureSidePanel { display: none; }
-        body.practice-focus #practiceExitBar { display: flex; }
+        body.practice-focus #videoContainer:not([data-camera-running="true"]) { height: 100vh !important; overflow-y: auto; }
+        body.practice-focus #practiceExitBar { display: flex; position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 80; }
         body.practice-focus #canvasOverlayData { font-size: clamp(12px, 1.4vw, 18px); }
         .official-flow-card { border-color: #a5b4fc; background: #eef2ff; color: #312e81; }
         .official-flow-card strong { color: #1e1b4b; }
@@ -2257,7 +2258,7 @@
             #angleModelViewport { height: 360px; }
             #tab-model .model-view-presets button { flex: 1; padding: 8px; font-size: 13px; white-space: nowrap; }
             #modelCoordinateStatus { width: 100%; margin-left: 0; }
-            #tab-model .model-options-content { right: auto; left: 0; }
+            #tab-model .model-options-content { right: 0; left: auto; width: min(240px, calc(100vw - 24px)); }
         }
         .report-sheet { background: #fff; color: #0f172a; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08); }
         .report-sheet table { width: 100%; border-collapse: collapse; font-size: 12px; }
@@ -4513,7 +4514,7 @@
                 justify-content: space-between;
                 gap: 8px;
             }
-            body.measurement-simple .kvc-nav-inner .fa-helmet-battle,
+            body.measurement-simple .kvc-nav-inner .fa-crosshairs,
             body.measurement-simple #audioToggleBtn,
             body.measurement-simple #micRequestBtn {
                 display: none !important;
@@ -4555,7 +4556,7 @@
             body.measurement-simple .app-section-header,
             body.measurement-simple .video-page-header {
                 padding: 12px !important;
-                border-radius: 18px !important;
+                border-radius: 0 !important;
                 margin-bottom: 10px !important;
             }
             body.measurement-simple .video-page-header p,
@@ -5395,11 +5396,12 @@
             }
             body.measurement-simple .kvc-nav-brand {
                 width: 100%;
-                justify-content: center;
+                justify-content: center !important;
+                gap: 8px !important;
             }
-            body.measurement-simple .kvc-nav-brand .fa-helmet-battle {
+            body.measurement-simple .kvc-nav-brand .fa-crosshairs {
                 display: inline-block !important;
-                font-size: 17px;
+                font-size: 16px;
             }
             body.measurement-simple .kvc-nav-brand > span {
                 display: inline !important;
@@ -5625,7 +5627,7 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="kvc-nav-inner flex items-center justify-between h-16">
             <div class="kvc-nav-brand flex items-center gap-3">
-                <i class="fa-solid fa-helmet-battle text-blue-400 text-2xl"></i>
+                <i class="fa-solid fa-crosshairs text-blue-400 text-xl" aria-hidden="true"></i>
                 <span class="font-bold text-xl tracking-tight">剣道卒研</span>
 
                 <button id="audioToggleBtn" class="hidden ml-2 bg-slate-700 hover:bg-slate-600 text-slate-300 px-3 py-1 rounded-full text-xs items-center gap-2 transition border border-slate-600">
@@ -8148,6 +8150,7 @@ service cloud.firestore {
         }
 
         function switchTab(tab) {
+            const changedTab = document.body.dataset.activeTab !== tab;
             if (tab !== 'measure' && (AppState.isCameraRunning || AppState.cameraStarting)) {
                 stopCameraStream({ message: '測定を停止しました' });
             }
@@ -8206,6 +8209,9 @@ service cloud.firestore {
             }
             if(tab==='details') updateDetailsTab();
             if(tab==='model') updateModelAnalysisTab();
+            if (changedTab && typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+                window.scrollTo({ top: 0 });
+            }
         }
 
         function switchVideoStep(step) {
@@ -8744,7 +8750,10 @@ service cloud.firestore {
             }
             updateReactionTrainingUi(next ? '構えて静止' : '通常測定');
             if (options.notify !== false) {
-                showToast(next ? '反応トレーニングを開始します' : '通常の打突測定へ戻しました', next ? 'green' : 'blue');
+                const nextMessage = next
+                    ? (AppState.isCameraRunning ? '反応トレーニングを開始します' : '反応測定モードに切り替えました')
+                    : '通常の打突測定へ戻しました';
+                showToast(nextMessage, next ? 'green' : 'blue');
             }
             return true;
         }
@@ -8929,9 +8938,11 @@ service cloud.firestore {
 
         function registerServiceWorker() {
             if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+            const hadInitialController = Boolean(navigator.serviceWorker.controller);
             let refreshKey = 'kendo-sw-refreshed-pending';
             let refreshedByServiceWorker = false;
             navigator.serviceWorker.addEventListener('controllerchange', () => {
+                if (!hadInitialController) return;
                 if (refreshedByServiceWorker || sessionStorage.getItem(refreshKey) === '1') return;
                 refreshedByServiceWorker = true;
                 sessionStorage.setItem(refreshKey, '1');

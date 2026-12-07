@@ -1,12 +1,12 @@
 # OneDrive Excel 同期の初回設定
 
-Kendo Virtual Coach が生成する研究用Excelを、OneDrive上の同じファイルへ更新するための設定です。
+剣道卒研アプリが生成する研究用Excelを、OneDrive上の同じファイルへ更新するための設定です。
 
 ## 1. Microsoft Entraへアプリを登録
 
 1. [Microsoft Entra 管理センター](https://entra.microsoft.com/)を開く。
 2. `アプリケーション` → `アプリの登録` → `新規登録`を開く。
-3. 名前を `Kendo Virtual Coach` にする。
+3. 名前を `剣道卒研`（または任意の識別名）にする。
 4. 個人Microsoftアカウントでも使う場合は、組織アカウントと個人アカウントの両方を選ぶ。
 5. 登録後に表示される `アプリケーション (クライアント) ID` を控える。
 
@@ -33,7 +33,7 @@ localhostで検証する場合は、実際に開いているlocalhost URLも追�
 
 ## 4. アプリから接続
 
-1. Kendo Virtual Coachの `データ` を開く。
+1. 剣道卒研アプリの `その他` → `研究データ` を開く。
 2. `OneDrive Excel同期` にクライアントIDを入力する。
 3. `Microsoftに接続` を押す。
 4. Microsoft公式画面でアクセスを許可する。

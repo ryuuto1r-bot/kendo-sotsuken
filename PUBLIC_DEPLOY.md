@@ -1,4 +1,4 @@
-# Kendo Virtual Coach 公開メモ
+# 剣道卒研 公開メモ
 
 ## 目的
 
@@ -7,9 +7,16 @@
 
 ## 推奨公開先
 
-### 第一候補: Cloudflare Pages
+### GitHub Pages（現在運用中）
 
-このフォルダーをそのままGitHubリポジトリに入れて、Cloudflare Pagesで公開する。
+`main` ブランチのルート（`/`）をそのまま公開する。
+
+- 公開URL: `https://ryuuto1r-bot.github.io/kendo-sotsuken/`
+- 研究説明ページ: `https://ryuuto1r-bot.github.io/kendo-sotsuken/research/`
+
+### Cloudflare Pages / Netlify で公開する場合
+
+このフォルダーをそのままリポジトリに接続して公開できる。
 
 - Build command: 空欄
 - Build output directory: `.`
@@ -31,8 +38,8 @@
 
 MediaPipe Tasks / WASMを安定させるため、`_headers` で以下を設定している。
 
-- `Cross-Origin-Opener-Policy: same-origin`
-- `Cross-Origin-Embedder-Policy: require-corp`
+- `Cross-Origin-Opener-Policy: same-origin-allow-popups`
+- `Cross-Origin-Embedder-Policy: credentialless`
 - `Cross-Origin-Resource-Policy: same-origin`
 - `Permissions-Policy: camera=(self), microphone=(self)`
 

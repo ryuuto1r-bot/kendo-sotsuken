@@ -6,11 +6,11 @@
   <title>Kendo Suburi AR Mirror - YOLO比較版</title>
   <meta name="theme-color" content="#020617">
   <meta name="description" content="YOLOv8 Pose と ONNX Runtime Web で動く剣道素振り解析ARスマートミラー">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="stylesheet" href="./assets/app-tailwind.css?v=163">
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort.min.js" crossorigin="anonymous"></script>
+  <script src="./vendor/chartjs/chart.umd.js"></script>
   <style>
-    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #020617; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #020617; color: #f8fafc; }
     body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
     #mirrorCanvas { position: fixed; inset: 0; width: 100vw; height: 100vh; background: #000; }
     .glass { background: rgba(2, 6, 23, 0.62); border: 1px solid rgba(148, 163, 184, 0.22); backdrop-filter: blur(14px); }
@@ -80,13 +80,22 @@
       #metricStrip { display: none; }
     }
     @media (max-width: 767px) {
-      :root { --panel-top: 226px; }
+      :root { --panel-top: 256px; }
+      body.simple-practice { --panel-top: 236px; }
       #metricStrip { display: none; }
       #quickTools .tool-note { display: none; }
-      #measurePanel, #cameraPanel, #settingsPanel {
+      #cameraPanel, #settingsPanel {
         left: 0.75rem !important;
         right: 0.75rem !important;
         width: auto !important;
+      }
+      #measurePanel {
+        top: auto !important;
+        bottom: 0.75rem !important;
+        left: 0.75rem !important;
+        right: 0.75rem !important;
+        width: auto !important;
+        max-height: 44vh;
       }
     }
     #feedbackBadge { transform: translate(-50%, -50%) scale(0.92); opacity: 0; transition: opacity 0.16s ease, transform 0.16s ease; }
@@ -137,7 +146,7 @@
         <button class="tab-btn rounded-full border border-transparent text-slate-300 px-3 py-2 font-bold hover:bg-slate-800" data-tab-target="settings">設定</button>
         <button class="tab-btn advanced-tab rounded-full border border-transparent text-slate-300 px-3 py-2 font-bold hover:bg-slate-800" data-tab-target="about">説明</button>
       </div>
-      <div class="flex flex-col md:flex-row md:items-center gap-2 text-xs">
+      <div class="flex flex-wrap items-center gap-1.5 text-xs">
         <select id="strikeTypeSelect" class="rounded-full bg-slate-900 border border-slate-600 px-3 py-2 font-bold text-slate-100">
           <option value="men">面</option>
           <option value="kote">小手</option>

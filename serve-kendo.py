@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Kendo Virtual Coach local server.
+"""剣道卒研 local server.
 
-MediaPipe Tasks / WASM を安定して読むために、通常の http.server に
-COOP/COEP と正しい MIME を足した開発用サーバです。
+MediaPipe Tasks / WASM と外部連携（OneDrive / ONNX Runtime Web 等）を
+安定して両立させるために、正しい MIME と COOP/COEP を付与した開発用サーバです。
 """
 
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -21,8 +21,8 @@ mimetypes.add_type("application/octet-stream", ".task")
 
 class KendoHandler(SimpleHTTPRequestHandler):
     def end_headers(self):
-        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
-        self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
+        self.send_header("Cross-Origin-Embedder-Policy", "credentialless")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
@@ -38,6 +38,6 @@ class KendoHandler(SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
     server = ThreadingHTTPServer((HOST, PORT), KendoHandler)
-    print(f"Kendo Virtual Coach: http://{HOST}:{PORT}/index.html")
+    print(f"剣道卒研: http://{HOST}:{PORT}/index.html")
     print("Stop: Ctrl+C")
     server.serve_forever()
