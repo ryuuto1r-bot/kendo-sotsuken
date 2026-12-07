@@ -1059,12 +1059,22 @@
         .video-editor-tick span {
             position: absolute;
             top: 6px;
-            left: 4px;
-            transform: translateX(-2px);
+            left: 0;
+            transform: translateX(-50%);
             color: #1d4ed8;
             font-size: 10px;
             font-weight: 800;
             white-space: nowrap;
+        }
+        .video-editor-tick:first-child span {
+            left: 8px;
+            transform: none;
+        }
+        .video-editor-tick.edge-end span,
+        .video-editor-tick:last-child span {
+            left: auto;
+            right: 6px;
+            transform: none;
         }
         .video-editor-playhead {
             position: absolute;
@@ -2471,8 +2481,8 @@
             box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18);
         }
         .video-workflow-main,
-        #tab-analysis > .bg-white,
-        #tab-details > .bg-white {
+        #tab-analysis > .bg-white:not(.app-section-header),
+        #tab-details > .bg-white:not(.app-section-header) {
             border-radius: 20px !important;
         }
         body[data-active-tab="video"][data-video-step="result"] .video-workflow-main,
@@ -5603,8 +5613,8 @@
             }
         }
     </style>
-    <link rel="stylesheet" href="./video-editor.css?v=20261103">
-    <link rel="stylesheet" href="./ui-simple.css?v=20261116-fps">
+    <link rel="stylesheet" href="./video-editor.css?v=20261207-ui4">
+    <link rel="stylesheet" href="./ui-simple.css?v=20261116-ui3">
     <style>
         .practice-trash { display:inline-grid; place-items:center; width:44px; height:44px; color:#ac3535; border-radius:4px; vertical-align:middle; }
         .practice-trash:hover,.practice-trash:focus-visible { background:#fff0ef; }
@@ -6422,9 +6432,9 @@ service cloud.firestore {
                             var url = URL.createObjectURL(file);
                             window.__kendoEarlyVideoUrl = url;
                             text('videoAnalysisStatus', '動画選択済み');
-                            text('videoUrlStatus', '動画を選択しました。次は打突開始の位置へ動かして、開始を押してください。');
-                            text('videoNextActionBanner', '次: 打突が始まる位置まで動画を動かして、開始を押してください');
-                            text('videoStepHint', '動画を再生・スライダー移動して、打突開始のコマで開始、打突終了のコマで終了を押します。');
+                            text('videoUrlStatus', '動画を選択しました。「解析へ」または「次へ」を押して進みます。');
+                            text('videoNextActionBanner', '次: 「解析へ」を押して範囲確認・解析へ進みます');
+                            text('videoStepHint', '必要ならFPS設定を確認し、「解析へ」を押して進みます。');
                             video.removeAttribute('crossorigin');
                             video.muted = true;
                             video.playsInline = true;
@@ -6573,8 +6583,8 @@ service cloud.firestore {
                             この範囲だけ高速解析
                         </label>
                     </div>
-                    <input id="videoManualScrubSlider" type="range" min="0" max="0" step="1" value="0" class="w-full accent-blue-600">
-                    <div id="videoEditorTimeline" class="video-editor-timeline mt-3" aria-label="動画タイムライン">
+                    <input id="videoManualScrubSlider" type="range" min="0" max="0" step="1" value="0" class="sr-only" aria-label="手動範囲スライダー">
+                    <div id="videoEditorTimeline" class="video-editor-timeline mt-2" aria-label="動画タイムライン">
                         <div class="video-editor-timebar">
                             <span><i class="fa-solid fa-scissors mr-1"></i>動画タイムライン</span>
                             <span id="videoTimelineTimeLabel" class="font-mono-num">0:00.000 / ---</span>
@@ -6642,9 +6652,9 @@ service cloud.firestore {
                 </div>
                 </details>
                 <div class="flex items-center gap-2 mt-3">
-                    <button id="analyzeVideoBtn" type="button" data-kendo-action="start-video-analysis" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded text-sm font-bold transition"><i class="fa-solid fa-magnifying-glass-chart mr-1"></i> 解析開始</button>
+                    <button id="analyzeVideoBtn" type="button" data-kendo-action="start-video-analysis" class="shrink-0 whitespace-nowrap bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded text-sm font-bold transition"><i class="fa-solid fa-magnifying-glass-chart mr-1"></i> 解析開始</button>
                     <progress id="videoAnalysisProgress" max="100" value="0" class="w-full h-3"></progress>
-                    <span id="videoAnalysisProgressText" class="min-w-[4.5rem] text-right text-xs font-bold text-slate-500 font-mono-num">未解析</span>
+                    <span id="videoAnalysisProgressText" class="shrink-0 min-w-[4.5rem] text-right text-xs font-bold text-slate-500 font-mono-num">未解析</span>
                 </div>
                 <div class="flex justify-start">
                     <button type="button" data-kendo-action="switch-video-step" data-value="mark" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-4 py-2 rounded text-sm font-bold">開始/終了に戻る</button>
@@ -7031,18 +7041,18 @@ service cloud.firestore {
                 <div id="videoStep-correct" class="video-step-panel video-analysis-fullscreen video-editor-v2" data-fullscreen-mode="edit">
                     <div class="ve-shell">
                         <header class="ve-header">
-                            <button type="button" class="ve-icon" data-kendo-action="switch-video-step" data-value="result" title="結果一覧に戻る" aria-label="結果一覧に戻る"><i class="fa-solid fa-arrow-left"></i></button>
+                            <button type="button" class="ve-btn-back" data-kendo-action="switch-video-step" data-value="result" title="結果一覧に戻る" aria-label="結果一覧に戻る"><i class="fa-solid fa-arrow-left"></i><span>結果へ</span></button>
                             <div id="videoFullscreenActiveStrip" class="ve-strike-switch">
                                 <button type="button" class="ve-icon" data-kendo-action="adjacent-strike" data-value="-1" title="前の打突" aria-label="前の打突"><i class="fa-solid fa-chevron-left"></i></button>
                                 <div class="ve-strike-title"><strong id="videoFullscreenActiveStrikeTitle">打突未選択</strong><small id="videoFullscreenActiveStrikeMeta">---</small></div>
                                 <button type="button" class="ve-icon" data-kendo-action="adjacent-strike" data-value="1" title="次の打突" aria-label="次の打突"><i class="fa-solid fa-chevron-right"></i></button>
                             </div>
                             <div class="ve-header-actions">
-                                <button type="button" class="ve-icon" data-kendo-action="undo-edit" title="補正を元に戻す" aria-label="補正を元に戻す"><i class="fa-solid fa-rotate-left"></i></button>
-                                <button type="button" class="ve-icon" data-kendo-action="redo-edit" title="補正をやり直す" aria-label="補正をやり直す"><i class="fa-solid fa-rotate-right"></i></button>
+                                <button type="button" data-kendo-action="undo-edit" title="補正を元に戻す" aria-label="補正を元に戻す"><i class="fa-solid fa-rotate-left"></i><span class="ve-hide-mobile">戻す</span></button>
+                                <button type="button" data-kendo-action="redo-edit" title="補正をやり直す" aria-label="補正をやり直す"><i class="fa-solid fa-rotate-right"></i><span class="ve-hide-mobile">やり直す</span></button>
                                 <button type="button" data-kendo-action="open-current-3d" title="現在の姿勢を3Dで確認"><i class="fa-solid fa-person-rays"></i><span>3D</span></button>
-                                <button id="videoCorrectionFullscreenTopBtn" type="button" class="ve-icon" title="全画面にする" aria-label="全画面にする"><i class="fa-solid fa-expand"></i></button>
-                                <button id="videoExitFullscreenBtn" type="button" class="ve-icon" title="全画面を閉じる" aria-label="全画面を閉じる"><i class="fa-solid fa-compress"></i></button>
+                                <button id="videoCorrectionFullscreenTopBtn" type="button" title="全画面にする" aria-label="全画面にする"><i class="fa-solid fa-expand"></i><span class="ve-hide-mobile">全画面</span></button>
+                                <button id="videoExitFullscreenBtn" type="button" title="全画面を閉じる" aria-label="全画面を閉じる"><i class="fa-solid fa-compress"></i><span>閉じる</span></button>
                             </div>
                         </header>
                         <div class="ve-layout">
@@ -7061,9 +7071,11 @@ service cloud.firestore {
                                 </div>
                                 <div class="ve-transport">
                                     <div class="ve-play-group">
+                                        <button type="button" class="ve-step-fast" data-kendo-action="step-frame" data-value="-5" title="5コマ戻る" aria-label="5コマ戻る">-5</button>
                                         <button type="button" class="ve-icon" data-kendo-action="step-frame" data-value="-1" title="1コマ戻る" aria-label="1コマ戻る"><i class="fa-solid fa-backward-step"></i></button>
                                         <button id="videoCorrectionDockPlayBtn" type="button" class="ve-icon ve-play" data-kendo-action="toggle-editor-play" title="再生" aria-label="再生"><i class="fa-solid fa-play"></i></button>
                                         <button type="button" class="ve-icon" data-kendo-action="step-frame" data-value="1" title="1コマ進む" aria-label="1コマ進む"><i class="fa-solid fa-forward-step"></i></button>
+                                        <button type="button" class="ve-step-fast" data-kendo-action="step-frame" data-value="5" title="5コマ進む" aria-label="5コマ進む">+5</button>
                                     </div>
                                     <div class="ve-position"><strong id="videoCorrectionDockCurrentFrame">#---</strong><small id="videoCorrectionDockCurrentTime">--- ms</small></div>
                                     <label class="ve-rate"><select id="videoSlowRateSelect" aria-label="動画の再生速度">
@@ -7083,9 +7095,9 @@ service cloud.firestore {
                                         <i id="videoEditorPeakTick" aria-hidden="true"></i>
                                     </div>
                                     <div class="ve-jump-markers">
-                                        <button type="button" class="ve-start" data-kendo-action="jump-fullscreen-marker" data-value="start"><i class="fa-solid fa-flag"></i>開始</button>
-                                        <button type="button" class="ve-peak" data-kendo-action="jump-fullscreen-marker" data-value="peak"><i class="fa-solid fa-bolt"></i>最高速</button>
-                                        <button type="button" class="ve-end" data-kendo-action="jump-fullscreen-marker" data-value="end"><i class="fa-solid fa-flag-checkered"></i>終了</button>
+                                        <button type="button" class="ve-start" data-kendo-action="jump-fullscreen-marker" data-value="start"><i class="fa-solid fa-flag"></i><span>開始へ</span><b id="videoJumpStartFrame"></b></button>
+                                        <button type="button" class="ve-peak" data-kendo-action="jump-fullscreen-marker" data-value="peak"><i class="fa-solid fa-bolt"></i><span>最高速へ</span><b id="videoJumpPeakFrame"></b></button>
+                                        <button type="button" class="ve-end" data-kendo-action="jump-fullscreen-marker" data-value="end"><i class="fa-solid fa-flag-checkered"></i><span>終了へ</span><b id="videoJumpEndFrame"></b></button>
                                     </div>
                                 </div>
                                 <div class="ve-live-metrics">
@@ -7162,14 +7174,14 @@ service cloud.firestore {
                         <details id="videoCorrectionAdvancedPanel" class="ve-details">
                             <summary><i class="fa-solid fa-sliders"></i>開始・終了の詳細調整</summary>
                             <div class="ve-detail-body ve-boundary-sliders">
-                                <label>開始フレーム<input id="videoStartFrameSlider" type="range" min="0" max="0" step="1" value="0"></label>
-                                <label>終了フレーム<input id="videoEndFrameSlider" type="range" min="0" max="0" step="1" value="0"></label>
+                                <label><span class="ve-slider-head"><span>開始フレーム</span><b id="videoStartFrameReadout">#---</b></span><input id="videoStartFrameSlider" type="range" min="0" max="0" step="1" value="0"></label>
+                                <label><span class="ve-slider-head"><span>終了フレーム</span><b id="videoEndFrameReadout">#---</b></span><input id="videoEndFrameSlider" type="range" min="0" max="0" step="1" value="0"></label>
                             </div>
                         </details>
                     </div>
                 </div>
                 <div id="videoStep-report" class="video-step-panel space-y-3">
-                    <div class="rounded-lg border border-emerald-100 bg-emerald-50 p-3 text-xs text-emerald-900">
+                    <div id="videoReportStatusBanner" class="rounded-lg border border-emerald-100 bg-emerald-50 p-3 text-xs font-bold text-emerald-900">
                         保存 / CSV / レポート
                     </div>
                     <div class="flex flex-wrap gap-2">
@@ -7381,6 +7393,7 @@ service cloud.firestore {
                 <p class="text-xs text-slate-500 mt-1">単眼映像からの推定表示</p>
             </div>
 	            <div class="flex flex-wrap items-center gap-2">
+	                <button id="modelBackToVideoEditorBtn" type="button" hidden class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded text-sm font-bold"><i class="fa-solid fa-arrow-left mr-1"></i>動画編集に戻る</button>
 	                <select id="modelSourceSelect" class="border border-slate-200 rounded px-3 py-2 text-sm bg-white">
 	                    <option value="auto" selected="">最新記録/現在姿勢</option>
 	                    <option value="video">動画解析フレーム</option>
@@ -8373,6 +8386,10 @@ service cloud.firestore {
             const hasVideo = Number(video?.duration || 0) > 0 || !!AppState.videoSource;
             const hasAnalysis = !!AppState.videoAnalysis?.frames?.length;
             const confirmed = hasAnalysis && isVideoTimingConfirmed(AppState.videoAnalysis);
+            const validation = AppState.videoAnalysis?.currentValidation;
+            const validationBlocked = !!(hasAnalysis && validation && validation.ok === false);
+            const canSave = confirmed && !validationBlocked;
+            const invalidReason = validationBlocked ? (validation.reason || '区間要確認') : '';
             const hasManualRange = Number.isFinite(AppState.videoManualStartSec)
                 && Number.isFinite(AppState.videoManualEndSec)
                 && AppState.videoManualEndSec > AppState.videoManualStartSec;
@@ -8385,21 +8402,37 @@ service cloud.firestore {
                     : { text: '先に動画を選んでください', label: '動画を選ぶ', icon: 'fa-folder-open', disabled: false },
                 analyze: { text: AppState.videoAnalysisBusy ? '動画を解析しています' : '解析を開始できます', label: AppState.videoAnalysisBusy ? '解析中' : '解析する', icon: AppState.videoAnalysisBusy ? 'fa-spinner fa-spin' : 'fa-magnifying-glass-chart', disabled: !!AppState.videoAnalysisBusy },
                 result: hasAnalysis
-                    ? { text: confirmed ? '開始・終了を確認済み' : '解析結果・開始と終了は未確認', label: confirmed ? '保存へ' : '開始・終了を確認', icon: confirmed ? 'fa-arrow-right' : 'fa-circle-check', disabled: false }
+                    ? { text: canSave ? '開始・終了を確認済み' : (validationBlocked ? `要補正: ${invalidReason}` : '解析結果・開始と終了は未確認'), label: canSave ? '保存へ' : '開始・終了を確認', icon: canSave ? 'fa-arrow-right' : 'fa-circle-check', disabled: false }
                     : { text: '先に動画を解析してください', label: '打突を選ぶ', icon: 'fa-scissors', disabled: false },
                 correct: hasAnalysis
-                    ? { text: confirmed ? '開始・終了を確認済み' : '開始・終了を確認してください', label: confirmed ? '保存へ' : '確認して保存へ', icon: 'fa-circle-check', disabled: false }
+                    ? { text: canSave ? '開始・終了を確認済み' : (validationBlocked ? `要補正: ${invalidReason}` : '開始・終了を確認してください'), label: canSave ? '保存へ' : '確認して保存へ', icon: 'fa-circle-check', disabled: false }
                     : { text: '解析結果がありません', label: '打突を選ぶ', icon: 'fa-scissors', disabled: false },
                 report: hasAnalysis
-                    ? { text: confirmed ? '開始・終了を確認済み' : '開始・終了は未確認', label: confirmed ? '保存する' : '開始・終了を確認', icon: confirmed ? 'fa-floppy-disk' : 'fa-circle-check', disabled: false }
+                    ? { text: canSave ? '開始・終了を確認済み' : (validationBlocked ? `保存不可: ${invalidReason}` : '開始・終了は未確認'), label: canSave ? '保存する' : '開始・終了を確認', icon: canSave ? 'fa-floppy-disk' : 'fa-circle-check', disabled: false }
                     : { text: '保存できる結果がありません', label: '動画を選ぶ', icon: 'fa-folder-open', disabled: false }
             };
             const state = states[step] || states.load;
             document.body.dataset.videoLoaded = hasVideo ? 'true' : 'false';
             const saveButton = document.getElementById('saveVideoRecordBtn');
-            if (saveButton) saveButton.disabled = !confirmed || !!AppState.videoAnalysisBusy;
+            if (saveButton) saveButton.disabled = !canSave || !!AppState.videoAnalysisBusy;
             const reviewButton = document.getElementById('videoReportReviewBtn');
-            if (reviewButton) reviewButton.hidden = confirmed || !hasAnalysis;
+            if (reviewButton) reviewButton.hidden = canSave || !hasAnalysis;
+            const reportBanner = document.getElementById('videoReportStatusBanner');
+            if (reportBanner) {
+                if (!hasAnalysis) {
+                    reportBanner.className = 'rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs font-bold text-slate-700';
+                    reportBanner.textContent = '先に動画を解析してから正式記録に保存してください。';
+                } else if (validationBlocked) {
+                    reportBanner.className = 'rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-900';
+                    reportBanner.textContent = `このままでは正式保存できません（理由: ${invalidReason}）。「開始・終了を確認」を押して補正画面で区間を調整してください。`;
+                } else if (!confirmed) {
+                    reportBanner.className = 'rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs font-bold text-blue-900';
+                    reportBanner.textContent = '保存前に「開始・終了を確認」からフレーム補正画面で区間を確定してください。';
+                } else {
+                    reportBanner.className = 'rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs font-bold text-emerald-900';
+                    reportBanner.textContent = '開始・終了フレームの確認が完了しています。正式記録への保存・CSV出力・レポート作成が可能です。';
+                }
+            }
             document.querySelectorAll('.video-step-btn').forEach(stepButton => {
                 const destination = stepButton.dataset.value;
                 stepButton.disabled = !!AppState.videoAnalysisBusy
@@ -8411,7 +8444,7 @@ service cloud.firestore {
             button.dataset.contextStep = step;
             button.dataset.hasVideo = hasVideo ? 'true' : 'false';
             button.dataset.hasAnalysis = hasAnalysis ? 'true' : 'false';
-            button.dataset.confirmed = confirmed ? 'true' : 'false';
+            button.dataset.confirmed = canSave ? 'true' : 'false';
             button.dataset.hasManualRange = hasManualRange ? 'true' : 'false';
             button.innerHTML = `<i class="fa-solid ${state.icon}"></i><span>${state.label}</span>`;
         }
@@ -8439,7 +8472,9 @@ service cloud.firestore {
             if (step === 'correct') {
                 if (hasAnalysis) {
                     confirmVideoTimingCorrection();
-                    if (isVideoTimingConfirmed(AppState.videoAnalysis)) switchVideoStep('report');
+                    const invalid = AppState.videoAnalysis?.currentValidation && AppState.videoAnalysis.currentValidation.ok === false;
+                    if (isVideoTimingConfirmed(AppState.videoAnalysis) && !invalid) switchVideoStep('report');
+                    else if (invalid && typeof showToast === 'function') showToast(`保存前に補正が必要です: ${AppState.videoAnalysis.currentValidation.reason || '要確認'}`, 'yellow');
                 }
                 else switchVideoStep('mark');
                 return;
@@ -8885,8 +8920,9 @@ service cloud.firestore {
         function requestElementFullscreen(element) {
             if (!element) return;
             if (element.id === 'videoStep-correct') setVideoFullscreenMode('edit');
-            if (element.classList.contains('fullscreen-fallback')) {
-                closeVideoFullscreenFallback();
+            const activeFullscreen = document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement;
+            if (activeFullscreen === element || element.classList.contains('fullscreen-fallback')) {
+                exitVideoFullscreen();
                 return;
             }
             const request = element.requestFullscreen || element.webkitRequestFullscreen || element.msRequestFullscreen;
@@ -8894,8 +8930,28 @@ service cloud.firestore {
                 openVideoFullscreenFallback(element);
                 return;
             }
-            const result = request.call(element);
-            if (result?.catch) result.catch(() => openVideoFullscreenFallback(element));
+            const ensureFallbackTimer = setTimeout(() => {
+                const entered = document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement;
+                if (!entered && !element.classList.contains('fullscreen-fallback')) {
+                    openVideoFullscreenFallback(element);
+                }
+            }, 150);
+            try {
+                const result = request.call(element);
+                if (result?.then) {
+                    result.then(() => {
+                        clearTimeout(ensureFallbackTimer);
+                        const entered = document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement;
+                        if (!entered && !element.classList.contains('fullscreen-fallback')) openVideoFullscreenFallback(element);
+                    }).catch(() => {
+                        clearTimeout(ensureFallbackTimer);
+                        if (!element.classList.contains('fullscreen-fallback')) openVideoFullscreenFallback(element);
+                    });
+                }
+            } catch (error) {
+                clearTimeout(ensureFallbackTimer);
+                openVideoFullscreenFallback(element);
+            }
         }
 
         function exitVideoFullscreen() {
@@ -14980,12 +15036,24 @@ service cloud.firestore {
             safeText('videoCorrectionDockStart', startFrame !== null ? `#${startFrame}` : '#---');
             safeText('videoCorrectionDockPeak', peakFrame !== null ? `#${peakFrame}` : '#---');
             safeText('videoCorrectionDockEnd', endFrame !== null ? `#${endFrame}` : '#---');
+            safeText('videoJumpStartFrame', startFrame !== null ? `#${startFrame}` : '');
+            safeText('videoJumpPeakFrame', peakFrame !== null ? `#${peakFrame}` : '');
+            safeText('videoJumpEndFrame', endFrame !== null ? `#${endFrame}` : '');
+            safeText('videoStartFrameReadout', startFrame !== null && start ? `#${startFrame} (${start.timeMs.toFixed(1)}ms)` : '#---');
+            safeText('videoEndFrameReadout', endFrame !== null && end ? `#${endFrame} (${end.timeMs.toFixed(1)}ms)` : '#---');
             safeText('videoCorrectionDockDuration', Number.isFinite(duration) ? `${Math.round(duration)} ms` : '---');
-            safeText('videoCorrectionDockStatus', confirmed ? '確定済み' : '未確定');
+            const validation = data.currentValidation;
+            const invalid = !!(validation && validation.ok === false);
+            safeText('videoCorrectionDockStatus', invalid ? `要補正: ${validation.reason || '区間確認'}` : (confirmed ? '確定済み（保存可）' : '未確定'));
+            const veDuration = document.querySelector('#videoCorrectionEditDock .ve-duration');
+            if (veDuration) {
+                veDuration.classList.toggle('is-confirmed', confirmed && !invalid);
+                veDuration.classList.toggle('is-invalid', invalid);
+            }
             const durationCard = document.querySelector('.video-correction-dock-card.duration');
             if (durationCard) {
-                durationCard.classList.toggle('confirmed', confirmed);
-                durationCard.classList.toggle('pending', !confirmed);
+                durationCard.classList.toggle('confirmed', confirmed && !invalid);
+                durationCard.classList.toggle('pending', !confirmed || invalid);
             }
             safeText('videoCorrectionHudFrame', `#${current}`);
             safeText('videoCorrectionHudTime', currentTime);
@@ -16330,6 +16398,8 @@ service cloud.firestore {
             const latest = records[records.length - 1];
             const emptyState = document.getElementById('detailEmptyState');
             const recordsContent = document.getElementById('detailRecordsContent');
+            const detailsTab = document.getElementById('tab-details');
+            if (detailsTab) detailsTab.dataset.empty = String(!latest);
             if (emptyState) emptyState.classList.toggle('hidden', !!latest);
             if (recordsContent) recordsContent.classList.toggle('hidden', !latest);
             if (!latest) {
@@ -18425,16 +18495,21 @@ service cloud.firestore {
                 return;
             }
             const totalTicks = Math.round(clamp(safeDuration * 8, 24, 80));
-            const labelEvery = Math.max(1, Math.round(totalTicks / 8));
-            const key = `${Math.round(safeDuration * 1000)}:${totalTicks}:${labelEvery}`;
+            const narrow = (ticks.clientWidth > 0 && ticks.clientWidth <= 460) || (typeof window !== 'undefined' && window.innerWidth <= 640);
+            const targetLabels = narrow ? 2 : 5;
+            const labelEvery = Math.max(1, Math.round(totalTicks / targetLabels));
+            const key = `${Math.round(safeDuration * 1000)}:${totalTicks}:${labelEvery}:${narrow ? 'm2' : 'd5'}`;
             if (AppState.videoTimelineTickKey === key) return;
             AppState.videoTimelineTickKey = key;
             const html = [];
             for (let i = 0; i <= totalTicks; i++) {
                 const pct = (i / totalTicks) * 100;
-                const isMajor = i === 0 || i === totalTicks || i % labelEvery === 0;
+                const isEdge = i === 0 || i === totalTicks;
+                const nearEdge = !isEdge && (pct < (narrow ? 28 : 14) || pct > (narrow ? 72 : 84));
+                const isMajor = isEdge || (!nearEdge && i % labelEvery === 0);
                 const time = (safeDuration * i) / totalTicks;
-                html.push(`<div class="video-editor-tick${isMajor ? ' major' : ''}" style="left:${pct.toFixed(3)}%">${isMajor ? `<span>${formatTimelineClock(time)}</span>` : ''}</div>`);
+                const edgeEnd = isEdge && i === totalTicks ? ' edge-end' : '';
+                html.push(`<div class="video-editor-tick${isMajor ? ' major' : ''}${edgeEnd}" style="left:${pct.toFixed(3)}%">${isMajor ? `<span>${formatTimelineClock(time)}</span>` : ''}</div>`);
             }
             ticks.innerHTML = html.join('');
         }
@@ -18985,6 +19060,13 @@ service cloud.firestore {
             safeText('videoManualEndLabel', Number.isFinite(end) ? formatVideoTime(end) : '未設定');
             safeText('videoManualDurationLabel', ok ? formatVideoTimeWithCorrection(end - start) : '---');
             updateVideoEditorTimeline(video, current, duration, start, end, ok);
+            const hasAnyMarker = Number.isFinite(start) || Number.isFinite(end);
+            const playRangeBtn = document.getElementById('playManualRangeBtn');
+            if (playRangeBtn && !AppState.manualRangePlaying) playRangeBtn.disabled = !ok;
+            const confirmRangeBtn = document.getElementById('confirmManualRangeBtn');
+            if (confirmRangeBtn) confirmRangeBtn.disabled = !ok;
+            const clearMarkersBtn = document.getElementById('clearManualMarkersBtn');
+            if (clearMarkersBtn) clearMarkersBtn.disabled = !hasAnyMarker;
             // ここから追加: 読込用動画の遅れて届いたtimeupdateで、補正中の映像を巻き戻さない。
             if (!AppState.videoAnalysis?.frames?.length || ['load', 'mark'].includes(document.body.dataset.videoStep)) {
                 syncCorrectionVideoSource(current);
@@ -19499,8 +19581,10 @@ service cloud.firestore {
             const span = Math.max(1, range.end - range.start);
             const step = Math.max(1, Math.ceil(span / 96));
             const totalTicks = Math.floor(span / step);
-            const labelEvery = Math.max(1, Math.round(Math.max(1, totalTicks) / 7));
-            const key = `${range.start}:${range.end}:${step}:${labelEvery}`;
+            const narrow = (ticks.clientWidth > 0 && ticks.clientWidth <= 460) || (typeof window !== 'undefined' && window.innerWidth <= 640);
+            const targetLabels = narrow ? 2 : 5;
+            const labelEvery = Math.max(1, Math.round(Math.max(1, totalTicks) / targetLabels));
+            const key = `${range.start}:${range.end}:${step}:${labelEvery}:${narrow ? 'm2' : 'd5'}`;
             if (AppState.videoStrikeDetailTimelineTickKey === key) return;
             AppState.videoStrikeDetailTimelineTickKey = key;
             const html = [];
@@ -19508,11 +19592,13 @@ service cloud.firestore {
                 if (frameIndex > range.end) frameIndex = range.end;
                 const pct = ((frameIndex - range.start) / Math.max(1, span)) * 100;
                 const isEdge = frameIndex === range.start || frameIndex === range.end;
-                const isMajor = isEdge || order % labelEvery === 0;
+                const nearEdge = !isEdge && (pct < (narrow ? 28 : 14) || pct > (narrow ? 72 : 84));
+                const isMajor = isEdge || (!nearEdge && order % labelEvery === 0);
                 const frame = AppState.videoAnalysis.frames[frameIndex];
                 const offsetMs = Math.round(Number(frame?.timeMs || 0) - Number(range.markStartMs || 0));
                 const label = offsetMs >= 0 ? `+${offsetMs}ms` : `${offsetMs}ms`;
-                html.push(`<div class="video-editor-tick${isMajor ? ' major' : ''}" style="left:${pct.toFixed(3)}%">${isMajor ? `<span>${label}</span>` : ''}</div>`);
+                const edgeEnd = frameIndex === range.end ? ' edge-end' : '';
+                html.push(`<div class="video-editor-tick${isMajor ? ' major' : ''}${edgeEnd}" style="left:${pct.toFixed(3)}%">${isMajor ? `<span>${label}</span>` : ''}</div>`);
                 if (frameIndex === range.end) break;
                 if (frameIndex + step > range.end) frameIndex = range.end - step;
             }
@@ -19753,6 +19839,9 @@ service cloud.firestore {
             const data = AppState.videoAnalysis;
             if (!data?.frames?.length) return showToast('先に動画解析を実行してください', 'yellow');
             stopVideoSlowPlayback();
+            AppState.modelReturnVideoStep = document.body.dataset.videoStep || 'correct';
+            const returnBtn = document.getElementById('modelBackToVideoEditorBtn');
+            if (returnBtn) returnBtn.hidden = false;
             if (isVideoFullscreenActive()) exitVideoFullscreen();
             const frameIndex = Number(document.getElementById('videoFrameSlider')?.value || data.startFrame || 0);
             await setModelVideoFrame(frameIndex);
@@ -19766,6 +19855,9 @@ service cloud.firestore {
             if (!data?.frames?.length || !strike) return showToast('3D表示する打突がありません', 'yellow');
             stopVideoSlowPlayback();
             stopModelPlayback();
+            AppState.modelReturnVideoStep = document.body.dataset.videoStep || 'result';
+            const returnBtn = document.getElementById('modelBackToVideoEditorBtn');
+            if (returnBtn) returnBtn.hidden = false;
             applyVideoStrikeSelection(index, 'start', { result: true });
             await setModelVideoFrame(strike.startFrame);
             switchTab('model');
@@ -21452,12 +21544,13 @@ service cloud.firestore {
             const rejectedCount = data?.rejectedStrikes?.length || 0;
             targets.forEach(box => {
                 if (!refs.length) {
+                    const analyzed = !!data?.frames?.length;
                     box.innerHTML = `
                         <div class="video-quick-strike-head">
                             <span><i class="fa-solid fa-list-ol mr-1"></i>打突移動</span>
-                            <span>未解析</span>
+                            <span>${analyzed ? '手動区間' : '未解析'}</span>
                         </div>
-                        <div class="text-[11px] font-bold text-slate-500">解析後に #1 / #2 / #3 へ移動できます</div>
+                        <div class="text-[11px] font-bold text-slate-500">${analyzed ? '自動分割候補なし（全フレームから開始・終了を手動指定できます）' : '解析後に #1 / #2 / #3 へ移動できます'}</div>
                     `;
                     return;
                 }
@@ -21517,8 +21610,15 @@ service cloud.firestore {
             if (!title || !meta || !strip) return;
             const refs = data?.frames?.length ? videoStrikeRefList(data) : [];
             if (!refs.length) {
-                title.textContent = '打突未選択';
-                meta.textContent = '解析後に #1 / #2 へ移動できます';
+                if (data?.frames?.length) {
+                    const sFrame = Number.isFinite(Number(data.startFrame)) ? Number(data.startFrame) : 0;
+                    const eFrame = Number.isFinite(Number(data.endFrame)) ? Number(data.endFrame) : data.frames.length - 1;
+                    title.textContent = '手動区間を編集中';
+                    meta.textContent = `全${data.frames.length}コマ ・ 開始 #${sFrame} → 終了 #${eFrame}`;
+                } else {
+                    title.textContent = '打突未選択';
+                    meta.textContent = '解析後に #1 / #2 へ移動できます';
+                }
                 if (miniRange) miniRange.style.width = '0%';
                 if (miniPeak) miniPeak.style.left = '0%';
                 strip.querySelectorAll('button').forEach(btn => btn.disabled = true);
@@ -22637,6 +22737,7 @@ service cloud.firestore {
             copyVideoPreviewToCorrection(canvas, frameIndex);
             syncVideoAnalysisSliders(frameIndex);
             safeText('videoEditorRenderStatus', mode === 'webcodecs-frame' ? '正確コマ' : mode === 'native-playback' ? '再生中' : '動画コマ');
+            clearTimeout(AppState.videoLoadingBadgeTimer);
             const loading = document.getElementById('videoEditorLoading');
             if (loading) loading.hidden = true;
             const frame = data.frames[frameIndex];
@@ -22695,8 +22796,11 @@ service cloud.firestore {
                 return true;
             }
             const loading = document.getElementById('videoEditorLoading');
-            if (loading) loading.hidden = false;
-            safeText('videoEditorRenderStatus', 'コマ読込中');
+            clearTimeout(AppState.videoLoadingBadgeTimer);
+            AppState.videoLoadingBadgeTimer = setTimeout(() => {
+                if (drawToken === AppState.videoDrawToken && loading) loading.hidden = false;
+            }, 140);
+            safeText('videoEditorRenderStatus', 'フレーム更新中…');
             // Only one paused-frame decode runs at a time. Fast scrubbing keeps the latest request.
             const previous = AppState.videoStillPreviewJob || Promise.resolve();
             const job = previous.catch(() => {}).then(async () => {
@@ -22722,6 +22826,7 @@ service cloud.firestore {
                     return true;
                 } catch (error) {
                     if (drawToken === AppState.videoDrawToken) {
+                        clearTimeout(AppState.videoLoadingBadgeTimer);
                         if (loading) loading.hidden = true;
                         safeText('videoEditorRenderStatus', 'コマ読込失敗');
                         showToast('映像を読み込めませんでした。動画を再選択してください', 'yellow');
@@ -22889,11 +22994,14 @@ service cloud.firestore {
             // 120/240fpsの明示選択がある場合だけ自動補正する。
             // 非表示入力の初期値だけで倍率を決めると、120fps素材を240fpsとして扱う危険がある。
             const captureFps = selectedCaptureFps >= 120 ? clamp(selectedCaptureFps, 120, 960) : NaN;
-            if (!Number.isFinite(nativeFps) || nativeFps <= 0 || captureFps < 120 || captureFps <= nativeFps * 1.5) {
+            if (!Number.isFinite(nativeFps) || nativeFps <= 0 || !Number.isFinite(captureFps) || captureFps < 120 || captureFps <= nativeFps * 1.5) {
                 return { settings: current, autoDetected: false, needsCaptureFps: true };
             }
 
             const rawFactor = captureFps / nativeFps;
+            if (!Number.isFinite(rawFactor) || rawFactor <= 1.05) {
+                return { settings: current, autoDetected: false };
+            }
             const knownFactor = [2, 4, 8].reduce((best, value) =>
                 Math.abs(value - rawFactor) < Math.abs(best - rawFactor) ? value : best, 2);
             const factor = Math.abs(knownFactor - rawFactor) / knownFactor <= 0.12
@@ -24876,9 +24984,9 @@ service cloud.firestore {
                 showToast('動画ファイルが空、または破損しています', 'red');
                 return;
             }
-            setVideoUrlStatus('動画を選択しました。次は打突開始の位置へ動かして、開始を押してください。', 'green');
-            safeText('videoNextActionBanner', '次: 打突が始まる位置まで動画を動かして、開始を押してください');
-            safeText('videoStepHint', '動画を再生・スライダー移動して、打突開始のコマで開始、打突終了のコマで終了を押します。');
+            setVideoUrlStatus('動画を選択しました。「解析へ」または「次へ」を押して進みます。', 'green');
+            safeText('videoNextActionBanner', '次: 「解析へ」を押して範囲確認・解析へ進みます');
+            safeText('videoStepHint', '必要ならFPS設定を確認し、「解析へ」を押して進みます。');
             const video = document.getElementById('analysisVideoElement');
             if (!video) return;
             if (AppState.videoPreviewUrl) URL.revokeObjectURL(AppState.videoPreviewUrl);
@@ -25341,19 +25449,23 @@ service cloud.firestore {
             const btn = document.getElementById(id);
             if (btn) btn.addEventListener('click', openCurrentVideoFrameInModel);
         });
+        const modelBackToVideoEditorBtn = document.getElementById('modelBackToVideoEditorBtn');
+        if (modelBackToVideoEditorBtn) modelBackToVideoEditorBtn.addEventListener('click', () => {
+            const returnStep = AppState.modelReturnVideoStep || 'correct';
+            switchTab('video');
+            switchVideoStep(returnStep);
+        });
         const videoFormalEditBtn = document.getElementById('videoFormalEditBtn');
         if (videoFormalEditBtn) videoFormalEditBtn.addEventListener('click', () => {
             if (!AppState.videoAnalysis?.frames?.length) return showToast('先に動画解析を実行してください', 'yellow');
-            openVideoEditorWorkspace({
-                frameIndex: Number(AppState.videoAnalysis.startFrame ?? AppState.videoAnalysis.peakFrame ?? 0),
-                zoom: 1.75,
-                tool: 'select'
-            });
+            switchVideoStep('correct');
         });
         ['videoResultFullscreenBtn', 'videoResultFullscreenTopBtn'].forEach(id => {
             const btn = document.getElementById(id);
             if (btn) btn.addEventListener('click', () => {
-                requestElementFullscreen(document.getElementById('videoResultPreviewPanel'));
+                if (!AppState.videoAnalysis?.frames?.length) return showToast('先に動画解析を実行してください', 'yellow');
+                switchVideoStep('correct');
+                requestElementFullscreen(document.getElementById('videoStep-correct'));
             });
         });
         const videoCorrectionFullscreenBtn = document.getElementById('videoCorrectionFullscreenBtn');
@@ -26152,7 +26264,11 @@ service cloud.firestore {
             refreshVideoFullscreenLayout();
         });
         window.addEventListener('resize', () => {
-            if (AppState.videoAnalysis?.frames?.length) setTimeout(refreshVideoGraphResolution, 120);
+            updateVideoManualRangeUi();
+            if (AppState.videoAnalysis?.frames?.length) {
+                updateVideoStrikeDetailPanel();
+                setTimeout(refreshVideoGraphResolution, 120);
+            }
         });
         
         window.switchTab = switchTab;
