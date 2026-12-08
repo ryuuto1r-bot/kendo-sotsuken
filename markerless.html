@@ -359,6 +359,7 @@
                 </div>
             </div>
             <nav class="nav-links" aria-label="ページ移動">
+                <a href="#methodGuideSection" class="nav-pill" style="background:#312e81;border-color:#4f46e5;color:#e0e7ff"><i class="fa-solid fa-microscope"></i><span>各方式の検出方法</span></a>
                 <a href="./index.html" class="nav-pill"><i class="fa-solid fa-arrow-left"></i><span>本体アプリへ</span></a>
                 <a href="./tape.html" class="nav-pill"><i class="fa-solid fa-eye-dropper"></i><span>色テープ単独解析</span></a>
                 <a href="./research/" class="nav-pill"><i class="fa-solid fa-book-open"></i><span>測定原理・説明</span></a>
@@ -781,6 +782,134 @@
                         </tr>
                     </tbody>
                 </table>
+            </div>
+        </section>
+
+        <!-- 全幅: 各方式が「何を」「どういう手順・数式で」検出しているかの詳細解説セクション -->
+        <section id="methodGuideSection" class="panel-card mt-4 scroll-mt-16">
+            <div class="section-title">
+                <span><i class="fa-solid fa-microscope text-violet-600 mr-1.5"></i>各方式は何をどう検出しているか（画像処理アルゴリズム・数式・弱点の詳細比較）</span>
+                <span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-bold">骨格AI（MediaPipe / YOLO）不使用・純画像処理のみ</span>
+            </div>
+            <p class="text-xs text-slate-600 m-0 mb-3 leading-relaxed">
+                本ツールでは「なぜ竹刀先端に色テープを貼る必要があるのか（テープなしの一般的な画像処理だけでは追えないのか）」を検証するため、<strong>画像のどこに注目して竹刀先端座標 <span class="font-mono-num">(x, y)</span> を決定するかが異なる3つの純画像処理アルゴリズム</strong>を同一フレーム列に適用しています。
+            </p>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
+                <!-- 方式① 詳細解説 -->
+                <article class="rounded-xl border border-orange-200 bg-orange-50/35 p-3.5 text-xs leading-relaxed">
+                    <div class="flex items-center justify-between gap-2 pb-2 mb-2.5 border-b border-orange-200/80">
+                        <h3 class="text-sm font-extrabold text-orange-950 m-0 flex items-center gap-1.5">
+                            <span class="method-dot" style="background:#f97316"></span>① フレーム間差分（動体抽出）
+                        </h3>
+                        <span class="text-[10px] px-2 py-0.5 rounded bg-orange-100 text-orange-800 font-bold whitespace-nowrap">橙菱形マーカー</span>
+                    </div>
+
+                    <div class="mb-2.5">
+                        <div class="font-extrabold text-orange-900 mb-0.5">■ 何を検出しているか（検出対象）</div>
+                        <p class="m-0 text-slate-700">
+                            色や形は一切見ず、<strong>「直前のコマと比べて明るさ（輝度）が変化した画素＝今この瞬間に動いている物体」</strong>だけを検出します。
+                        </p>
+                    </div>
+
+                    <div class="mb-2.5">
+                        <div class="font-extrabold text-orange-900 mb-1">■ 具体的な処理ステップと数式</div>
+                        <ol class="m-0 pl-4 space-y-1 text-slate-700">
+                            <li><strong>グレースケール＋平滑化</strong>：各画素から輝度 <code class="font-mono-num bg-white/80 px-1 rounded">Y = 0.299R + 0.587G + 0.114B</code> を算出し、3×3ガウシアン平滑化（重み <code class="font-mono-num">1:2:1</code>）でカメラの圧縮ノイズを除去。</li>
+                            <li><strong>時間差分二値化</strong>：<code class="font-mono-num">k</code> コマ前（既定1コマ）との輝度差 <code class="font-mono-num bg-white/80 px-1 rounded">|Y(t) − Y(t−k)| ≥ ΔI</code>（既定 <code class="font-mono-num">22</code>）を満たす画素を「動体マスク（橙色）」として抽出。</li>
+                            <li><strong>8近傍連結成分ラベリング</strong>：隣接する動体画素を塊（ブロブ）にまとめ、最小面積（既定 <code class="font-mono-num">12 px</code> 基準）未満のノイズを除外。</li>
+                            <li><strong>先端座標の決定</strong>：全身シルエットのような巨大塊（画面4%超）を減点し、上方位置・細長アスペクト比・前コマ連続性から竹刀候補塊を選び、その<strong>最上端バンドの平均座標</strong>を先端と推定（※全動体最上端／最大塊重心にも切替比較可）。</li>
+                        </ol>
+                    </div>
+
+                    <div class="rounded-lg bg-white/85 border border-orange-200/80 p-2 text-[11px] text-slate-700">
+                        <strong class="text-orange-900 block mb-0.5"><i class="fa-solid fa-triangle-exclamation mr-1"></i>剣道動画での限界（なぜ誤差が出るか）</strong>
+                        ・<strong>静止区間で消滅</strong>：構えの静止中・振りかぶり頂点の切り返し・打突収束（残心）では <code class="font-mono-num">|ΔY| ≈ 0</code> となるため検出自体が消え、開始・終了コマが途切れる。<br>
+                        ・<strong>身体・道着との結合</strong>：振り下ろし中に白い道着や腕・竹刀が同時に動くと1つの動体塊に繋がり、手元や頭部側へ座標が引っ張られる。
+                    </div>
+                </article>
+
+                <!-- 方式② 詳細解説 -->
+                <article class="rounded-xl border border-violet-200 bg-violet-50/35 p-3.5 text-xs leading-relaxed">
+                    <div class="flex items-center justify-between gap-2 pb-2 mb-2.5 border-b border-violet-200/80">
+                        <h3 class="text-sm font-extrabold text-violet-950 m-0 flex items-center gap-1.5">
+                            <span class="method-dot" style="background:#8b5cf6"></span>② Canny風エッジ＋Hough直線
+                        </h3>
+                        <span class="text-[10px] px-2 py-0.5 rounded bg-violet-100 text-violet-800 font-bold whitespace-nowrap">紫四角＋紫直線</span>
+                    </div>
+
+                    <div class="mb-2.5">
+                        <div class="font-extrabold text-violet-900 mb-0.5">■ 何を検出しているか（検出対象）</div>
+                        <p class="m-0 text-slate-700">
+                            色は一切見ず、<strong>「画像内の明暗が急変する輪郭エッジのうち、一直線上に最も多く並んでいる直線構造（竹刀の軸候補）とその端点」</strong>を検出します。
+                        </p>
+                    </div>
+
+                    <div class="mb-2.5">
+                        <div class="font-extrabold text-violet-900 mb-1">■ 具体的な処理ステップと数式</div>
+                        <ol class="m-0 pl-4 space-y-1 text-slate-700">
+                            <li><strong>Sobel勾配算出</strong>：平滑化輝度画像に 3×3 Sobelフィルタを畳み込み、横・縦勾配 <code class="font-mono-num">(Gx, Gy)</code> からエッジ強度 <code class="font-mono-num bg-white/80 px-1 rounded">M = 0.25√(Gx² + Gy²)</code> と勾配4方向（0°/45°/90°/135°）を算出。</li>
+                            <li><strong>非極大値抑制（NMS・細線化）</strong>：Canny法と同様に勾配方向の前後画素より極大の点だけを残して<strong>幅1pxの鋭い輪郭線</strong>に細線化し、閾値（既定 <code class="font-mono-num">48</code>）以上を抽出（薄紫色マスク）。</li>
+                            <li><strong>Hough（ハフ）変換投票</strong>：各エッジ点 <code class="font-mono-num">(x, y)</code> を極座標直線式 <code class="font-mono-num bg-white/80 px-1 rounded">ρ = x cosθ + y sinθ</code>（<code class="font-mono-num">θ: 0°〜178°</code> を2°刻み）に投票し、最小投票数（既定 <code class="font-mono-num">26</code>）以上の直線ピークを抽出。</li>
+                            <li><strong>連続線分切り出しと先端決定</strong>：直線上のエッジ点列から飛び地を除いた最長連続線分（紫実線）を切り出し、上側端点（または前コマ連続端）を先端と推定（※水平・垂直除外や動体エッジ限定も比較可）。</li>
+                        </ol>
+                    </div>
+
+                    <div class="rounded-lg bg-white/85 border border-violet-200/80 p-2 text-[11px] text-slate-700">
+                        <strong class="text-violet-900 block mb-0.5"><i class="fa-solid fa-triangle-exclamation mr-1"></i>剣道動画での限界（なぜ誤差が出るか）</strong>
+                        ・<strong>体育館の建築直線への誤ロック</strong>：2階手すり・壁の羽目板・扉枠・床白線は竹刀より長くて明暗差が強いため圧倒的な投票数になり、純エッジHoughでは背景直線に常時固定される。<br>
+                        ・<strong>最高速時のブラー消失</strong>：建築線除外＋動体限定を入れても、スイング最速時は竹刀が扇状にブレて勾配 <code class="font-mono-num">M</code> が激減し、袖や袴の直線輪郭へ誤ジャンプする。
+                    </div>
+                </article>
+
+                <!-- 方式③ 詳細解説 -->
+                <article class="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 text-xs leading-relaxed">
+                    <div class="flex items-center justify-between gap-2 pb-2 mb-2.5 border-b border-emerald-200/80">
+                        <h3 class="text-sm font-extrabold text-emerald-950 m-0 flex items-center gap-1.5">
+                            <span class="method-dot" style="background:#10b981"></span>③ HSV色テープ抽出（卒研採用）
+                        </h3>
+                        <span class="text-[10px] px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold whitespace-nowrap">緑丸＋十字マーカー</span>
+                    </div>
+
+                    <div class="mb-2.5">
+                        <div class="font-extrabold text-emerald-900 mb-0.5">■ 何を検出しているか（検出対象）</div>
+                        <p class="m-0 text-slate-700">
+                            動きの有無や直線の形に依存せず、<strong>「照明の明るさと色味を分離したHSV色空間で、竹刀先端の黄色テープ特有の色条件と小面積形状を満たす塊の重心」</strong>を直接検出します。
+                        </p>
+                    </div>
+
+                    <div class="mb-2.5">
+                        <div class="font-extrabold text-emerald-900 mb-1">■ 具体的な処理ステップと数式（本体と同一）</div>
+                        <ol class="m-0 pl-4 space-y-1 text-slate-700">
+                            <li><strong>RGB→HSV色空間変換</strong>：各画素を色相 <code class="font-mono-num">H (0°〜360°)</code>、彩度 <code class="font-mono-num bg-white/80 px-1 rounded">S = (max−min)/max</code>、明度 <code class="font-mono-num bg-white/80 px-1 rounded">V = max/255</code> に変換。</li>
+                            <li><strong>卒研黄色非対称窓二値化</strong>：木床・暖色照明のオレンジ背景を避けつつブラー時の彩度低下を拾うため、<code class="font-mono-num bg-white/80 px-1 rounded">60°−0.625ΔH ≤ H ≤ 60°+ΔH</code>（既定 <code class="font-mono-num">45°〜84°</code>）、<code class="font-mono-num">S ≥ 35%</code>、<code class="font-mono-num">V ≥ 65%</code> で抽出（緑色マスク）。</li>
+                            <li><strong>8近傍ラベリング＋形状選別</strong>：面積 <code class="font-mono-num">8〜1200 px</code>、外接枠 <code class="font-mono-num">≤ 70 px</code>、充填率 <code class="font-mono-num">≥ 0.23</code>、縦横比 <code class="font-mono-num">≤ 10</code>、画面端接触除外、面積比 <code class="font-mono-num">0.0025%〜0.2%</code> で細長い床ラインや照明反射を除去。</li>
+                            <li><strong>等速運動予測＋曖昧性ガード</strong>：直前 <code class="font-mono-num">65 ms</code> 以内は速度予測圏（<code class="font-mono-num">2.88 px/ms</code>）の連続候補を優先し、新規捕捉時は第2候補が第1候補の80%以上ある曖昧コマを保留して誤飛躍を防ぎ、重心を先端に採用。</li>
+                        </ol>
+                    </div>
+
+                    <div class="rounded-lg bg-white/85 border border-emerald-200/80 p-2 text-[11px] text-slate-700">
+                        <strong class="text-emerald-900 block mb-0.5"><i class="fa-solid fa-circle-check mr-1"></i>剣道動画での優位性（本採用の根拠）</strong>
+                        ・<strong>静止から最高速ブラーまで一貫追跡</strong>：構えの完全静止中でも色情報は消えず、最高速で輪郭エッジが潰れても <code class="font-mono-num">S ≥ 35%</code> の黄色小領域として残るため、開始〜最高速〜終了まで途切れず滑らかな速度波形が得られる。
+                    </div>
+                </article>
+            </div>
+
+            <!-- 共通の後段パイプラインと評価指標の定義 -->
+            <div class="mt-3.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 leading-relaxed grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                    <div class="font-extrabold text-slate-900 mb-1"><i class="fa-solid fa-stopwatch text-sky-600 mr-1"></i>共通の打突区間（開始・最高速・終了）判定パイプライン</div>
+                    <p class="m-0">
+                        検出方法以外の条件差が入らないよう、3方式で得られた先端座標列には<strong>すべて卒研本体と完全同一の速度・区間判定式</strong>を適用しています：<br>
+                        ① 短欠損（<code class="font-mono-num">≤ 25 ms</code>）のみ線形補間 → ② 実効 <code class="font-mono-num">&gt; 100 fps</code> 時は <strong>5点2次 Savitzky–Golay 平滑化×2回</strong> → ③ <strong>開始</strong>＝最高速度の <code class="font-mono-num">3.0%</code> 以上が <code class="font-mono-num">12.5 ms</code> 継続する先頭コマ → ④ <strong>終了</strong>＝最高速後に実効fps別終了閾値（<code class="font-mono-num">30fps:9.8% / 60fps:6.0% / 120fps:3.5% / 240fps:2.5%</code>）以下へ初めて減速したコマ。
+                    </p>
+                </div>
+                <div>
+                    <div class="font-extrabold text-slate-900 mb-1"><i class="fa-solid fa-bullseye text-indigo-600 mr-1"></i>比較指標「全コマ検出率」と「先端一致率（5%圏）」の違い</div>
+                    <p class="m-0">
+                        たとえば方式②（エッジ＋Hough直線）が体育館の手すりを毎コマ検出し続けると、見かけ上の<strong>「全コマ検出率」は100%</strong>になってしまいます。そこで本ツールでは、基準となる色テープ重心位置から<strong>画面長辺の5%以内</strong>に捉えられたコマの割合を<strong>「先端一致率」</strong>、両者間のユークリッド距離の平均を<strong>「対テープ平均位置誤差（px）」</strong>として算出し、本当に竹刀先端を追えているかを厳密に区別しています。
+                    </p>
+                </div>
             </div>
         </section>
     </main>

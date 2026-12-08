@@ -872,6 +872,32 @@
                 </table>
             </div>
         </section>
+
+        <!-- 色テープ画像処理の検出原理・アルゴリズム詳細解説（卒論記載用リファレンス） -->
+        <section id="tapeMethodGuideSection" class="panel-card mt-4">
+            <div class="section-title">
+                <span><i class="fa-solid fa-microscope text-amber-600 mr-1.5"></i>このツールは何をどう検出しているか（色テープ画像処理アルゴリズムと打突判定の詳細）</span>
+                <span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-bold">骨格AI不使用・卒研本体と同一ロジック</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs text-slate-700 leading-relaxed">
+                <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+                    <div class="font-extrabold text-slate-900 mb-1">1. RGB → HSV色空間抽出</div>
+                    各画素のRGB値を<strong>色相 H (0°〜360°)・彩度 S (色の鮮やかさ)・明度 V (明るさ)</strong>に変換します。卒研既定の黄色テープでは、体育館の木床や暖色照明（オレンジ寄り）を避けつつ高速スイング時のブラーによる彩度低下を拾うため、非対称色相窓 <code class="font-mono-num bg-white px-1 rounded">60°−0.625ΔH ≤ H ≤ 60°+ΔH</code>（既定 <code class="font-mono-num">45°〜84°</code>）、<code class="font-mono-num">S ≥ 35%</code>、<code class="font-mono-num">V ≥ 65%</code> を満たす画素のみを抽出します。
+                </div>
+                <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+                    <div class="font-extrabold text-slate-900 mb-1">2. 8近傍ラベリングと形状選別</div>
+                    抽出した二値マスクに対し幅優先探索（BFS）で<strong>8近傍の連結領域（ブロブ）</strong>を構成し、各塊の画素数・外接矩形・平均彩度・重心を計算します。面積 <code class="font-mono-num">8〜1200 px</code>（解像度補正付き）、外接枠 <code class="font-mono-num">≤ 70 px</code>、充填率 <code class="font-mono-num">≥ 0.23</code>、縦横比 <code class="font-mono-num">≤ 10</code>、画面端非接触、面積比 <code class="font-mono-num">0.0025%〜0.2%</code> で床の白線・黄色ラインや天井照明の反射を除外します。
+                </div>
+                <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+                    <div class="font-extrabold text-slate-900 mb-1">3. 等速運動予測と誤飛躍防止</div>
+                    直前検出から <code class="font-mono-num">65 ms</code> 以内の連続フレームでは直前速度ベクトル <code class="font-mono-num">(vx, vy)</code> から次フレーム位置を予測し、最大移動半径（<code class="font-mono-num">2.88 px/ms</code>）内の候補に連続性重みを与えます。見失い後の再捕捉時は、第2候補スコアが第1候補の <code class="font-mono-num">80%</code> 以上ある曖昧フレームを棄却し、背景への誤ジャンプを防ぎます。
+                </div>
+                <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+                    <div class="font-extrabold text-slate-900 mb-1">4. SG平滑化とピーク比打突判定</div>
+                    重心座標列の短欠損（<code class="font-mono-num">≤ 25 ms</code>）のみを線形補間し、実効 <code class="font-mono-num">&gt; 100 fps</code> 時は<strong>5点2次 Savitzky–Golay フィルタを2回適用</strong>して変位速度を算出します。振り下ろし最高速度を100%として、<strong>開始＝3.0%以上が12.5 ms継続する先頭コマ</strong>、<strong>終了＝最高速後に実効fps別閾値（30fps:9.8% / 60fps:6% / 120fps:3.5% / 240fps:2.5%）以下へ収束したコマ</strong>として打突時間を算出します。
+                </div>
+            </div>
+        </section>
     </main>
 
     <script src="./video-editor-runtime.js?v=20261005"></script>
