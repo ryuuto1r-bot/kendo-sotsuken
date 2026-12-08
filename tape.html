@@ -207,25 +207,27 @@
         .preview-stage {
             position: relative;
             width: 100%;
-            height: clamp(270px, 46vh, 520px);
+            height: clamp(340px, 56vh, 560px);
             background: #0b0f14;
             border: 1px solid #cbd5e1;
             border-radius: 0 0 10px 10px;
             overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
         }
-        .preview-stage > video,
-        .preview-stage > canvas {
+        .preview-stage > video {
             position: absolute;
             inset: 0;
             width: 100%;
             height: 100%;
-            object-fit: contain;
-        }
-        .preview-stage > video {
             opacity: 0;
             pointer-events: none;
         }
         .preview-stage > canvas {
+            display: block;
+            max-width: 100%;
+            max-height: 100%;
             z-index: 2;
             cursor: crosshair;
         }
@@ -470,6 +472,21 @@
                         <label class="text-xs font-bold text-slate-700">再生FPS
                             <input id="playbackFpsInput" type="number" min="1" max="240" step="1" value="30" class="mt-1 font-mono-num">
                         </label>
+                    </div>
+
+                    <div class="mt-2.5 pt-2.5 border-t border-slate-200">
+                        <div class="flex items-center justify-between text-xs font-bold text-slate-700 mb-1">
+                            <span>解析範囲（既定＝動画全体の先頭〜末尾）</span>
+                            <button id="resetFullRangeBtn" type="button" class="text-[11px] text-sky-700 hover:underline font-bold">動画全体に戻す</button>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <label class="text-[11px] font-bold text-slate-600">開始（秒）
+                                <input id="trimStartInput" type="number" min="0" step="0.1" value="0" class="mt-0.5 font-mono-num">
+                            </label>
+                            <label class="text-[11px] font-bold text-slate-600">終了（秒・0で末尾）
+                                <input id="trimEndInput" type="number" min="0" step="0.1" value="0" class="mt-0.5 font-mono-num">
+                            </label>
+                        </div>
                     </div>
 
                     <div class="grid grid-cols-1 gap-2 mt-3">
@@ -1642,8 +1659,24 @@
             return 0;
         }
 
+        function syncCanvasDisplayFit(canvas) {
+            if (!canvas || !(canvas.width > 0) || !(canvas.height > 0)) return;
+            const stage = canvas.parentElement;
+            if (!stage) return;
+            const rect = stage.getBoundingClientRect();
+            if (!(rect.width > 0) || !(rect.height > 0)) return;
+            const scale = Math.min(rect.width / canvas.width, rect.height / canvas.height);
+            canvas.style.width = `${Math.max(1, Math.floor(canvas.width * scale))}px`;
+            canvas.style.height = `${Math.max(1, Math.floor(canvas.height * scale))}px`;
+        }
+
         function drawRotatedFrame(ctx, source, w, h, rotation) {
-            const rot = ((Math.round(Number(rotation || 0)) % 360) + 360) % 360;
+            let rot = ((Math.round(Number(rotation || 0)) % 360) + 360) % 360;
+            const srcW = Number(source?.displayWidth || source?.videoWidth || source?.width || 0);
+            const srcH = Number(source?.displayHeight || source?.videoHeight || source?.height || 0);
+            if ((rot === 90 || rot === 270) && srcW > 0 && srcH > 0 && (h > w) === (srcH > srcW)) {
+                rot = 0;
+            }
             ctx.save();
             if (rot === 90) { ctx.translate(w, 0); ctx.rotate(Math.PI / 2); ctx.drawImage(source, 0, 0, h, w); }
             else if (rot === 270) { ctx.translate(0, h); ctx.rotate(-Math.PI / 2); ctx.drawImage(source, 0, 0, h, w); }
@@ -1728,7 +1761,7 @@
                         finish();
                     };
                     mp4File.setExtractionOptions(track.id, null, {
-                        nbSamples: Math.min(1000, Math.max(1, Number(track.nb_samples || 1000))),
+                        nbSamples: Math.max(10000, Number(track.nb_samples || 0) || 10000),
                         rapAlignement: false
                     });
                     mp4File.start();
@@ -1768,11 +1801,14 @@
                 State.displayWidth = video.videoWidth || 640;
                 State.displayHeight = video.videoHeight || 360;
                 const dur = Number(video.duration || 0);
+                State.videoDurationSec = dur;
+                if ($('trimStartInput')) $('trimStartInput').value = '0';
+                if ($('trimEndInput')) $('trimEndInput').value = dur > 0 ? dur.toFixed(2) : '0';
                 $('runAnalysisBtn').disabled = false;
                 $('previewEmpty').classList.add('hidden');
                 $('decodeModeBadge').textContent = '動画準備完了';
                 $('decodeModeBadge').className = 'text-[11px] px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold whitespace-nowrap shrink-0';
-                $('videoMetaStatus').textContent = `${file.name} (${State.displayWidth}×${State.displayHeight} / ${dur.toFixed(2)}秒)`;
+                $('videoMetaStatus').textContent = `${file.name} (${State.displayWidth}×${State.displayHeight} / 全長 ${dur.toFixed(2)}秒)`;
                 try {
                     if (Runtime) await Runtime.seekVideoTo(video, Math.min(0.05, dur * 0.1));
                     drawLiveFramePreview(video);
@@ -1792,6 +1828,7 @@
                 canvas.width = w;
                 canvas.height = h;
             }
+            syncCanvasDisplayFit(canvas);
             const ctx = canvas.getContext('2d', { willReadFrequently: true });
             ctx.clearRect(0, 0, w, h);
             if (sourceImage instanceof ImageData) {
@@ -1912,7 +1949,13 @@
             const params = readParamsFromUi();
             State.slowFactor = readSlowFactor();
             const maxSide = 640; // 高速かつ745px基準スケールと整合する走査解像度
-            const MAX_CACHE_FRAMES = 320;
+            const MAX_CACHE_FRAMES = 600;
+            const fullVideoDur = Math.max(0.05, Number($('sourceVideo')?.duration || State.videoDurationSec || 0));
+            const reqStartSec = Math.max(0, Number($('trimStartInput')?.value || 0));
+            const rawEndVal = Number($('trimEndInput')?.value || 0);
+            const reqEndSec = rawEndVal > reqStartSec + 0.05 ? Math.min(fullVideoDur || rawEndVal, rawEndVal) : fullVideoDur;
+            const rangeStartMs = reqStartSec * 1000;
+            const rangeEndMs = Math.max(rangeStartMs + 50, reqEndSec * 1000);
 
             try {
                 let usedWebCodecs = false;
@@ -1928,40 +1971,50 @@
                     State.nativeFps = wc.nativeFps;
                     State.effectiveFps = wc.nativeFps * State.slowFactor;
 
+                    const wcTotalMs = Math.max(50, (wc.presentation[wc.presentation.length - 1].timestampUs - wc.firstTimestampUs + wc.presentation[wc.presentation.length - 1].durationUs) / 1000);
+                    const effEndMs = rawEndVal > reqStartSec + 0.05 ? Math.min(wcTotalMs, rangeEndMs) : wcTotalMs;
+                    const inRangePres = wc.presentation.filter(p => {
+                        const tMs = (p.timestampUs - wc.firstTimestampUs) / 1000;
+                        return tMs >= rangeStartMs - 1 && tMs <= effEndMs + 1;
+                    });
+                    if (!inRangePres.length) throw new Error('指定範囲にフレームがありません');
+                    const keptTimestamps = new Set(inRangePres.map(p => p.timestampUs));
+                    const minTargetDecodeIdx = Math.min(...inRangePres.map(p => p.decodeIndex));
+                    const maxTargetDecodeIdx = Math.max(...inRangePres.map(p => p.decodeIndex));
+                    let startDecodeIdx = minTargetDecodeIdx;
+                    while (startDecodeIdx > 0 && !wc.samples[startDecodeIdx].isRap) startDecodeIdx--;
+                    const totalDecodeCount = Math.max(1, maxTargetDecodeIdx - startDecodeIdx + 1);
+
                     const off = document.createElement('canvas');
                     off.width = sw; off.height = sh;
                     const offCtx = off.getContext('2d', { willReadFrequently: true });
 
-                    const byTs = new Map();
-                    wc.samples.forEach(item => {
-                        const arr = byTs.get(item.timestampUs) || [];
-                        arr.push(item);
-                        byTs.set(item.timestampUs, arr);
-                    });
-
                     const decodedFrames = [];
                     const cachedPixels = [];
-                    const canCacheAll = wc.presentation.length <= MAX_CACHE_FRAMES;
+                    const canCacheAll = inRangePres.length <= MAX_CACHE_FRAMES;
                     let decodeErr = null;
                     let doneCount = 0;
 
                     const decoder = new VideoDecoder({
                         output: vf => {
                             try {
-                                const rawTimeMs = (Number(vf.timestamp || 0) - wc.firstTimestampUs) / 1000;
-                                const timeMs = rawTimeMs / State.slowFactor;
-                                drawRotatedFrame(offCtx, vf, sw, sh, wc.rotation);
-                                const img = offCtx.getImageData(0, 0, sw, sh);
-                                decodedFrames.push({
-                                    ptsUs: Number(vf.timestamp || 0),
-                                    rawTimeMs,
-                                    timeMs,
-                                    pixels: canCacheAll ? new Uint8ClampedArray(img.data) : null,
-                                    immediatePixels: canCacheAll ? null : img.data
-                                });
+                                const tsUs = Number(vf.timestamp || 0);
+                                if (keptTimestamps.has(tsUs)) {
+                                    const rawTimeMs = (tsUs - wc.firstTimestampUs) / 1000;
+                                    const timeMs = rawTimeMs / State.slowFactor;
+                                    drawRotatedFrame(offCtx, vf, sw, sh, wc.rotation);
+                                    const img = offCtx.getImageData(0, 0, sw, sh);
+                                    decodedFrames.push({
+                                        ptsUs: tsUs,
+                                        rawTimeMs,
+                                        timeMs,
+                                        pixels: canCacheAll ? new Uint8ClampedArray(img.data) : null,
+                                        immediatePixels: canCacheAll ? null : img.data
+                                    });
+                                }
                                 doneCount++;
-                                if (doneCount % 10 === 0 || doneCount === wc.presentation.length) {
-                                    setProg((doneCount / wc.presentation.length) * 85, `WebCodecs復号 ${doneCount}/${wc.presentation.length}`);
+                                if (doneCount % 12 === 0 || doneCount >= totalDecodeCount) {
+                                    setProg((doneCount / totalDecodeCount) * 85, `WebCodecs復号 ${Math.min(doneCount, totalDecodeCount)}/${totalDecodeCount}`);
                                 }
                             } catch (e) {
                                 decodeErr = e;
@@ -1973,7 +2026,7 @@
                     });
 
                     decoder.configure(wc.decoderConfig);
-                    for (let i = 0; i < wc.samples.length; i++) {
+                    for (let i = startDecodeIdx; i <= maxTargetDecodeIdx; i++) {
                         if (decodeErr) break;
                         const item = wc.samples[i];
                         decoder.decode(new EncodedVideoChunk({
@@ -1994,6 +2047,7 @@
                         const pix = df.pixels || df.immediatePixels;
                         if (canCacheAll && df.pixels) cachedPixels.push(df.pixels);
                         const det = detectTapeBlobInImageData(pix, sw, sh, params, prevHit, df.timeMs, false);
+                        df.immediatePixels = null; // メモリ解放
                         if (det.hit) prevHit = det.hit;
                         return {
                             frameIndex,
@@ -2010,7 +2064,8 @@
                     State.cachedScanPixels = canCacheAll ? cachedPixels : [];
                     State.cacheComplete = canCacheAll;
                     usedWebCodecs = true;
-                    $('decodeModeBadge').textContent = `WebCodecs正確PTS (${State.frames.length}コマ)`;
+                    const spanSec = ((decodedFrames[decodedFrames.length - 1].rawTimeMs - decodedFrames[0].rawTimeMs) / 1000).toFixed(2);
+                    $('decodeModeBadge').textContent = `WebCodecs (${State.frames.length}コマ / ${spanSec}秒)`;
                     $('decodeModeBadge').className = 'text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold whitespace-nowrap shrink-0';
                 } catch (wcError) {
                     console.warn('WebCodecs復号フォールバック (<video> seek):', wcError);
@@ -2018,17 +2073,23 @@
 
                 if (!usedWebCodecs) {
                     const video = $('sourceVideo');
-                    const targetFps = clamp(Number($('analysisFpsSelect').value || 60), 15, 240);
-                    const dur = Math.min(20, Math.max(0.05, Number(video.duration || 0)));
+                    const reqFps = clamp(Number($('analysisFpsSelect').value || 60), 15, 240);
+                    const totalVideoDur = Math.max(0.05, Number(video.duration || 0));
+                    const startSec = clamp(reqStartSec, 0, Math.max(0, totalVideoDur - 0.05));
+                    const endSec = rawEndVal > startSec + 0.05 ? Math.min(totalVideoDur, rawEndVal) : totalVideoDur;
+                    const spanDur = Math.max(0.05, endSec - startSec);
+                    // 20秒上限を撤廃し、動画全体の開始〜終了までを走査（長尺時は上限1200コマ以内で均等FPS調整）
+                    const MAX_SEEK_FRAMES = 1200;
+                    const targetFps = Math.min(reqFps, (MAX_SEEK_FRAMES - 1) / spanDur);
+                    const totalFrames = Math.max(2, Math.min(MAX_SEEK_FRAMES, Math.floor(spanDur * targetFps) + 1));
                     const scale = Math.min(1, maxSide / Math.max(1, video.videoWidth || 640, video.videoHeight || 360));
                     const sw = Math.max(1, Math.round((video.videoWidth || 640) * scale));
                     const sh = Math.max(1, Math.round((video.videoHeight || 360) * scale));
                     State.scanWidth = sw;
                     State.scanHeight = sh;
-                    State.nativeFps = targetFps;
-                    State.effectiveFps = targetFps * State.slowFactor;
+                    State.nativeFps = (totalFrames - 1) / spanDur;
+                    State.effectiveFps = State.nativeFps * State.slowFactor;
 
-                    const totalFrames = Math.max(2, Math.floor(dur * targetFps));
                     const canCacheAll = totalFrames <= MAX_CACHE_FRAMES;
                     const off = document.createElement('canvas');
                     off.width = sw; off.height = sh;
@@ -2038,7 +2099,8 @@
                     const cachedPixels = [];
                     let prevHit = null;
                     for (let i = 0; i < totalFrames; i++) {
-                        const sec = Math.min(dur - 0.0005, i / targetFps);
+                        const ratio = totalFrames > 1 ? i / (totalFrames - 1) : 0;
+                        const sec = Math.min(totalVideoDur - 0.0005, startSec + ratio * spanDur);
                         await Runtime.seekVideoTo(video, sec);
                         offCtx.drawImage(video, 0, 0, sw, sh);
                         const img = offCtx.getImageData(0, 0, sw, sh);
@@ -2067,7 +2129,7 @@
                     State.frames = frames;
                     State.cachedScanPixels = canCacheAll ? cachedPixels : [];
                     State.cacheComplete = canCacheAll;
-                    $('decodeModeBadge').textContent = `Videoシーク (${State.frames.length}コマ)`;
+                    $('decodeModeBadge').textContent = `Videoシーク (${State.frames.length}コマ / ${spanDur.toFixed(2)}秒)`;
                     $('decodeModeBadge').className = 'text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold whitespace-nowrap shrink-0';
                 }
 
@@ -2350,6 +2412,7 @@
                 canvas.width = w;
                 canvas.height = h;
             }
+            syncCanvasDisplayFit(canvas);
             const ctx = canvas.getContext('2d');
             ctx.clearRect(0, 0, w, h);
 
@@ -2766,7 +2829,17 @@
             setCurrentFrame(Math.round(ratio * (State.frames.length - 1)));
         });
 
-        window.addEventListener('resize', () => { if (State.frames.length) drawSpeedGraph(); });
+        if ($('resetFullRangeBtn')) {
+            $('resetFullRangeBtn').addEventListener('click', () => {
+                $('trimStartInput').value = '0';
+                const dur = Number($('sourceVideo')?.duration || State.videoDurationSec || 0);
+                $('trimEndInput').value = dur > 0 ? dur.toFixed(2) : '0';
+            });
+        }
+        window.addEventListener('resize', () => {
+            syncCanvasDisplayFit($('previewCanvas'));
+            if (State.frames.length) drawSpeedGraph();
+        });
         updateParamBadges();
     })(typeof window !== 'undefined' ? window : globalThis);
     </script>
