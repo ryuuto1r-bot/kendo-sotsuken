@@ -5,6 +5,7 @@
 
 - **公開ページ（GitHub Pages）**: https://ryuuto1r-bot.github.io/kendo-sotsuken/
 - **色テープ画像処理単独ツール**: https://ryuuto1r-bot.github.io/kendo-sotsuken/tape.html
+- **マーカーレス画像処理比較ツール**: https://ryuuto1r-bot.github.io/kendo-sotsuken/markerless.html
 - **研究説明ページ**: https://ryuuto1r-bot.github.io/kendo-sotsuken/research/
 - **公開設定メモ**: `PUBLIC_DEPLOY.md`
 
@@ -20,6 +21,8 @@
 - **比較検証用: `tape.html`（色テープ画像処理単独ツール — AI・骨格推定なし）**
   - MediaPipe / YOLO などの姿勢推定AIを一切使用せず、`index.html` と同一のHSV色空間抽出・8近傍連結成分ラベリング・時間予測追跡・Savitzky–Golay平滑化・fps別終了閾値ロジックのみで保存動画（`mp4` / `mov` / `m4v`）から竹刀先端の色テープ追跡と打突時間判定を行います。
   - 色相中心・色相許容幅・彩度下限・明度下限・面積・開始/終了閾値などを本採用版の初期値を基準に自由に変更し、二値マスク表示・画素HSVスポイト・条件別比較表・CSV出力で比較実験できます。
+- **比較検証用: `markerless.html`（マーカーレス画像処理 vs 色テープ比較ツール — AI・骨格推定なし）**
+  - 「黄色テープを貼らずに、一般的な画像処理（① フレーム間差分による動体先端抽出・② Canny風エッジ＋Hough直線検出）だけで竹刀先端を追跡できないのか」を、同一動画・同一打突判定条件で ③ HSV色テープ抽出（本採用基準）と一括比較・マスク可視化・誤差定量化（対テープ先端一致率・平均位置誤差 px・打突時間差 ms）できる検証ツールです。
 
 ローカル環境での起動方法
 ------------------------
@@ -37,6 +40,7 @@ python3 serve-kendo.py
 
 - 本採用（MediaPipe版）: `http://127.0.0.1:4174/index.html`
 - 色テープ画像処理単独ツール: `http://127.0.0.1:4174/tape.html`
+- マーカーレス画像処理比較ツール: `http://127.0.0.1:4174/markerless.html`
 - 研究説明ページ: `http://127.0.0.1:4174/research/`
 - YOLO比較版: `http://127.0.0.1:4174/yolo.html`
 
@@ -44,6 +48,7 @@ macOS では以下のスクリプトをダブルクリックしても起動で�
 
 - `start-kendo-camera.command`: MediaPipe本採用版を起動
 - `start-tape-analyzer.command`: 色テープ画像処理単独ツールを起動
+- `start-markerless-compare.command`: マーカーレス画像処理比較ツールを起動
 - `start-yolo-mirror.command`: YOLO比較版を起動
 
 打突時間と姿勢指標の定義

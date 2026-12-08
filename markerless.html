@@ -1,0 +1,3056 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>マーカーレス画像処理比較（フレーム差分・エッジ直線 vs 色テープ） | 剣道卒研</title>
+    <meta name="description" content="黄色テープを貼らない一般画像処理（フレーム間差分・Canny風エッジ＋Hough直線検出）と卒研本採用のHSV色テープ抽出を同一動画・同一打突判定条件で比較検証する卒業研究用ツール">
+    <link rel="icon" href="./icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./assets/app-tailwind.css?v=163">
+    <link rel="stylesheet" href="./vendor/fontawesome/css/all.min.css">
+    <style>
+        :root {
+            --ink: #1e293b;
+            --muted: #64748b;
+            --line: #cbd5e1;
+            --hsv: #10b981;
+            --diff: #f97316;
+            --hough: #8b5cf6;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            background: #f6f7f9;
+            color: var(--ink);
+            font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+            line-height: 1.5;
+        }
+        .font-mono-num {
+            font-variant-numeric: tabular-nums;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
+        .top-nav {
+            position: sticky;
+            top: 0;
+            z-index: 50;
+            background: #0f172a;
+            color: #f8fafc;
+            border-bottom: 1px solid #1e293b;
+        }
+        .top-nav-inner {
+            max-width: 1380px;
+            margin: 0 auto;
+            padding: 10px 16px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .nav-links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .nav-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 12px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 700;
+            color: #cbd5e1;
+            background: #1e293b;
+            border: 1px solid #334155;
+            text-decoration: none;
+            min-height: 38px;
+        }
+        .nav-pill:hover {
+            background: #334155;
+            color: #fff;
+        }
+        .page-shell {
+            max-width: 1380px;
+            margin: 0 auto;
+            padding: 16px 16px 48px;
+        }
+        .workspace-grid {
+            display: grid;
+            grid-template-columns: 380px minmax(0, 1fr);
+            gap: 18px;
+            align-items: start;
+        }
+        .panel-card {
+            background: #fff;
+            border: 1px solid #dce1e7;
+            border-radius: 12px;
+            padding: 14px;
+        }
+        .section-title {
+            font-size: 14px;
+            font-weight: 800;
+            color: #0f172a;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin: 0 0 10px;
+        }
+        .param-group {
+            border-top: 1px solid #e2e8f0;
+            padding-top: 12px;
+            margin-top: 12px;
+        }
+        .param-row {
+            margin-bottom: 10px;
+        }
+        .param-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #334155;
+            margin-bottom: 4px;
+        }
+        .param-val {
+            font-size: 12px;
+            font-weight: 800;
+            color: #0369a1;
+            background: #e0f2fe;
+            padding: 1px 7px;
+            border-radius: 6px;
+        }
+        .param-val.is-modified {
+            color: #b45309;
+            background: #fef3c7;
+            border: 1px solid #fcd34d;
+        }
+        .param-default-note {
+            font-size: 11px;
+            color: #64748b;
+            font-weight: 500;
+        }
+        input[type="range"] {
+            width: 100%;
+            accent-color: #0284c7;
+            cursor: pointer;
+        }
+        select, input[type="number"] {
+            width: 100%;
+            min-height: 36px;
+            padding: 6px 10px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            font-size: 13px;
+            background: #fff;
+            color: #0f172a;
+        }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            min-height: 38px;
+            padding: 8px 14px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 700;
+            border: 1px solid #cbd5e1;
+            background: #fff;
+            color: #1e293b;
+            cursor: pointer;
+            transition: background 0.15s, border-color 0.15s;
+        }
+        .btn:hover:not(:disabled) { background: #f1f5f9; }
+        .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+        .btn-primary {
+            background: #0284c7;
+            border-color: #0284c7;
+            color: #fff;
+        }
+        .btn-primary:hover:not(:disabled) { background: #0369a1; }
+        .btn-emerald {
+            background: #059669;
+            border-color: #059669;
+            color: #fff;
+        }
+        .btn-emerald:hover:not(:disabled) { background: #047857; }
+        .drop-card {
+            border: 2px dashed #94a3b8;
+            border-radius: 10px;
+            padding: 14px;
+            text-align: center;
+            background: #f8fafc;
+            transition: border-color 0.15s, background 0.15s;
+        }
+        .drop-card.dragover {
+            border-color: #0284c7;
+            background: #e0f2fe;
+        }
+        .method-cards-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+        }
+        .method-card {
+            border: 2px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 12px;
+            background: #fff;
+            cursor: pointer;
+            transition: border-color 0.15s, box-shadow 0.15s;
+        }
+        .method-card:hover {
+            border-color: #94a3b8;
+        }
+        .method-card.active-hsv {
+            border-color: #10b981;
+            background: #f0fdf4;
+            box-shadow: 0 2px 8px rgba(16, 185, 129, 0.12);
+        }
+        .method-card.active-diff {
+            border-color: #f97316;
+            background: #fff7ed;
+            box-shadow: 0 2px 8px rgba(249, 115, 22, 0.12);
+        }
+        .method-card.active-hough {
+            border-color: #8b5cf6;
+            background: #f5f3ff;
+            box-shadow: 0 2px 8px rgba(139, 92, 246, 0.12);
+        }
+        .method-dot {
+            display: inline-block;
+            width: 11px;
+            height: 11px;
+            border-radius: 999px;
+            flex-shrink: 0;
+        }
+        .preview-stage {
+            position: relative;
+            background: #0b1120;
+            border-radius: 10px;
+            overflow: hidden;
+            height: clamp(280px, 48svh, 460px);
+            width: 100%;
+        }
+        #previewCanvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+        #sourceVideo {
+            position: fixed;
+            left: -9999px;
+            top: -9999px;
+            width: 1px;
+            height: 1px;
+            opacity: 0;
+            pointer-events: none;
+        }
+        .mode-seg {
+            display: inline-flex;
+            flex-wrap: wrap;
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 3px;
+            gap: 3px;
+        }
+        .mode-seg button {
+            border: 0;
+            background: transparent;
+            padding: 5px 10px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #475569;
+            cursor: pointer;
+            min-height: 32px;
+        }
+        .mode-seg button.active {
+            background: #fff;
+            color: #0f172a;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+        }
+        .timeline-track-wrap {
+            position: relative;
+            height: 32px;
+            margin: 4px 6px;
+        }
+        .timeline-selected-bar {
+            position: absolute;
+            top: 7px;
+            height: 18px;
+            background: #bae6fd;
+            border-left: 2px solid #0284c7;
+            border-right: 2px solid #dc2626;
+            pointer-events: none;
+        }
+        .timeline-peak-tick {
+            position: absolute;
+            top: 5px;
+            bottom: 5px;
+            width: 3px;
+            background: #d97706;
+            pointer-events: none;
+            z-index: 2;
+        }
+        #frameSlider {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 32px;
+            margin: 0;
+            background: transparent;
+            z-index: 3;
+        }
+        .jump-pills {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 8px;
+            margin-top: 6px;
+        }
+        .jump-pill { min-height: 36px; font-size: 12px; }
+        .jump-pill.start { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
+        .jump-pill.peak { background: #fffbeb; border-color: #fde68a; color: #b45309; }
+        .jump-pill.end { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+        table.compare-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 11.5px;
+        }
+        table.compare-table th,
+        table.compare-table td {
+            padding: 7px 6px;
+            border-bottom: 1px solid #e2e8f0;
+            text-align: left;
+            white-space: nowrap;
+        }
+        table.compare-table td.wrap-col {
+            white-space: normal;
+            max-width: 220px;
+            line-height: 1.35;
+        }
+        table.compare-table thead th {
+            background: #f8fafc;
+            color: #475569;
+            font-weight: 800;
+        }
+        @media (max-width: 1080px) {
+            .workspace-grid { grid-template-columns: minmax(0, 1fr); }
+            .method-cards-grid { grid-template-columns: minmax(0, 1fr); }
+        }
+    </style>
+</head>
+<body>
+    <header class="top-nav">
+        <div class="top-nav-inner">
+            <div class="flex items-center gap-3">
+                <i class="fa-solid fa-vector-square text-violet-400 text-lg" aria-hidden="true"></i>
+                <div>
+                    <h1 class="text-base sm:text-lg font-extrabold tracking-tight m-0 leading-tight">マーカーレス画像処理 vs 色テープ 比較検証ツール</h1>
+                    <p class="text-xs text-slate-400 m-0">「テープなしの輪郭エッジ・動体差分だけでは竹刀先端を追えないのか？」を同一動画・同一打突基準で定量比較</p>
+                </div>
+            </div>
+            <nav class="nav-links" aria-label="ページ移動">
+                <a href="./index.html" class="nav-pill"><i class="fa-solid fa-arrow-left"></i><span>本体アプリへ</span></a>
+                <a href="./tape.html" class="nav-pill"><i class="fa-solid fa-eye-dropper"></i><span>色テープ単独解析</span></a>
+                <a href="./research/" class="nav-pill"><i class="fa-solid fa-book-open"></i><span>測定原理・説明</span></a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="page-shell">
+        <div class="workspace-grid">
+            <!-- 左ペイン: 動画読込 & 3方式それぞれの画像処理パラメータ -->
+            <aside class="space-y-4">
+                <section class="panel-card">
+                    <h2 class="section-title">
+                        <span><i class="fa-solid fa-file-video text-sky-600 mr-1.5"></i>1. 動画読み込み・3方式一括解析</span>
+                        <span id="decodeModeBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-bold whitespace-nowrap shrink-0">未読込</span>
+                    </h2>
+                    <div id="dropZone" class="drop-card">
+                        <label for="compareVideoInput" class="block text-xs font-bold text-slate-800 mb-1.5 cursor-pointer">
+                            比較する動画ファイルを選択（mp4 / mov / m4v）
+                        </label>
+                        <input id="compareVideoInput" type="file" accept="video/*,video/quicktime,.mp4,.mov,.m4v" class="text-xs w-full">
+                        <div id="videoMetaStatus" class="mt-2 text-[11px] text-slate-600 font-bold">ドラッグ＆ドロップでも読み込めます</div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2 mt-3">
+                        <label class="text-xs font-bold text-slate-700">フォールバックFPS
+                            <select id="analysisFpsSelect" class="mt-1">
+                                <option value="30">30 fps</option>
+                                <option value="60" selected>60 fps</option>
+                                <option value="120">120 fps</option>
+                                <option value="240">240 fps</option>
+                            </select>
+                        </label>
+                        <label class="text-xs font-bold text-slate-700">スロー撮影倍率
+                            <select id="slowFactorSelect" class="mt-1">
+                                <option value="1" selected>通常（1倍）</option>
+                                <option value="2">2倍（120→60）</option>
+                                <option value="4">4倍（240→60 / 120→30）</option>
+                                <option value="8">8倍（240→30）</option>
+                                <option value="custom">撮影/再生FPS指定</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div id="customSlowRow" class="hidden grid grid-cols-2 gap-2 mt-2">
+                        <label class="text-xs font-bold text-slate-700">撮影FPS
+                            <input id="captureFpsInput" type="number" min="30" max="960" step="1" value="240" class="mt-1 font-mono-num">
+                        </label>
+                        <label class="text-xs font-bold text-slate-700">再生FPS
+                            <input id="playbackFpsInput" type="number" min="1" max="240" step="1" value="30" class="mt-1 font-mono-num">
+                        </label>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-2 mt-3">
+                        <button id="runThreeCompareBtn" type="button" class="btn btn-primary w-full" disabled>
+                            <i class="fa-solid fa-bolt"></i><span>3方式を一括解析して比較する</span>
+                        </button>
+                        <div id="progressRow" class="hidden items-center gap-2">
+                            <progress id="analysisProgress" max="100" value="0" class="w-full h-2.5"></progress>
+                            <span id="analysisProgressText" class="text-xs font-bold font-mono-num text-slate-600 min-w-[3.5rem] text-right">0%</span>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="panel-card">
+                    <div class="section-title">
+                        <span><i class="fa-solid fa-sliders text-violet-600 mr-1.5"></i>2. 各方式の画像処理条件</span>
+                        <button id="resetDefaultsBtn" type="button" class="text-[11px] font-bold text-sky-700 hover:underline">
+                            <i class="fa-solid fa-rotate-left mr-0.5"></i>標準デフォルトに戻す
+                        </button>
+                    </div>
+
+                    <!-- 方式A: フレーム間差分 -->
+                    <div class="rounded-lg border border-orange-200 bg-orange-50/40 p-2.5 mb-3">
+                        <div class="text-xs font-extrabold text-orange-900 mb-2 flex items-center gap-1.5">
+                            <span class="method-dot" style="background:#f97316"></span>
+                            <span>方式① フレーム間差分（動体先端抽出・テープなし）</span>
+                        </div>
+                        <div class="param-row">
+                            <div class="param-head">
+                                <label for="diffThresholdSlider">輝度差分閾値 ΔI <span class="param-default-note">(既定: 22 / 255)</span></label>
+                                <span id="diffThresholdVal" class="param-val font-mono-num">22</span>
+                            </div>
+                            <input id="diffThresholdSlider" type="range" min="5" max="90" step="1" value="22">
+                        </div>
+                        <div class="param-row">
+                            <div class="param-head">
+                                <label for="diffStepSlider">差分フレーム間隔 <span class="param-default-note">(既定: 1コマ前)</span></label>
+                                <span id="diffStepVal" class="param-val font-mono-num">1コマ</span>
+                            </div>
+                            <input id="diffStepSlider" type="range" min="1" max="5" step="1" value="1">
+                        </div>
+                        <div class="param-row">
+                            <div class="param-head">
+                                <label for="diffMinPixelsSlider">最小動体面積 <span class="param-default-note">(既定: 12 px)</span></label>
+                                <span id="diffMinPixelsVal" class="param-val font-mono-num">12 px</span>
+                            </div>
+                            <input id="diffMinPixelsSlider" type="range" min="3" max="150" step="1" value="12">
+                        </div>
+                        <div class="param-row mb-0">
+                            <label class="text-xs font-bold text-slate-700">動体からの先端点決定ルール
+                                <select id="diffTipModeSelect" class="mt-1">
+                                    <option value="slender-top" selected>細長・上方遠位クラスタ優先（竹刀向け標準）</option>
+                                    <option value="global-top">全動体画素の最上端（頭・挙上腕と競合）</option>
+                                    <option value="largest-centroid">最大動体ブロブの重心（体幹・袴が支配）</option>
+                                </select>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- 方式B: Canny風エッジ＋Hough直線 -->
+                    <div class="rounded-lg border border-violet-200 bg-violet-50/40 p-2.5 mb-3">
+                        <div class="text-xs font-extrabold text-violet-900 mb-2 flex items-center gap-1.5">
+                            <span class="method-dot" style="background:#8b5cf6"></span>
+                            <span>方式② Cannyエッジ＋Hough直線（竹刀直線抽出・テープなし）</span>
+                        </div>
+                        <div class="param-row">
+                            <div class="param-head">
+                                <label for="edgeThresholdSlider">Sobel/NMSエッジ強度閾値 <span class="param-default-note">(既定: 48)</span></label>
+                                <span id="edgeThresholdVal" class="param-val font-mono-num">48</span>
+                            </div>
+                            <input id="edgeThresholdSlider" type="range" min="12" max="160" step="2" value="48">
+                        </div>
+                        <div class="param-row">
+                            <div class="param-head">
+                                <label for="houghVotesSlider">Hough直線 最小投票数 <span class="param-default-note">(既定: 26)</span></label>
+                                <span id="houghVotesVal" class="param-val font-mono-num">26</span>
+                            </div>
+                            <input id="houghVotesSlider" type="range" min="8" max="110" step="2" value="26">
+                        </div>
+                        <label class="flex items-center gap-2 text-xs font-bold text-slate-700 mb-1.5 cursor-pointer">
+                            <input id="excludeAxisLinesToggle" type="checkbox" class="w-4 h-4 accent-violet-600">
+                            <span>水平・垂直の背景建築直線（0°/90°±8°）を除外する</span>
+                        </label>
+                        <label class="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                            <input id="edgeMotionGateToggle" type="checkbox" class="w-4 h-4 accent-violet-600">
+                            <span>動体差分マスク内のエッジのみHough投票（背景壁抑制）</span>
+                        </label>
+                    </div>
+
+                    <!-- 方式C: HSV色テープ（卒研本採用ベースライン） -->
+                    <details class="rounded-lg border border-emerald-200 bg-emerald-50/40 p-2.5 mb-3">
+                        <summary class="text-xs font-extrabold text-emerald-900 cursor-pointer flex items-center justify-between">
+                            <span class="inline-flex items-center gap-1.5">
+                                <span class="method-dot" style="background:#10b981"></span>
+                                <span>方式③ HSV色テープ抽出（卒研本採用・基準）</span>
+                            </span>
+                            <span class="text-[11px] text-emerald-700 font-bold">黄 S≥35% V≥65%</span>
+                        </summary>
+                        <div class="mt-2.5 pt-2 border-t border-emerald-200/70">
+                            <div class="param-row">
+                                <div class="param-head">
+                                    <label for="tapeHueTolSlider">色相許容幅 ΔH <span class="param-default-note">(卒研既定: 24°)</span></label>
+                                    <span id="tapeHueTolVal" class="param-val font-mono-num">24°</span>
+                                </div>
+                                <input id="tapeHueTolSlider" type="range" min="6" max="50" step="1" value="24">
+                            </div>
+                            <div class="param-row">
+                                <div class="param-head">
+                                    <label for="tapeSatMinSlider">彩度下限 S<sub>min</sub> <span class="param-default-note">(卒研既定: 35%)</span></label>
+                                    <span id="tapeSatMinVal" class="param-val font-mono-num">35%</span>
+                                </div>
+                                <input id="tapeSatMinSlider" type="range" min="0.10" max="0.90" step="0.01" value="0.35">
+                            </div>
+                            <div class="param-row mb-0">
+                                <div class="param-head">
+                                    <label for="tapeValMinSlider">明度下限 V<sub>min</sub> <span class="param-default-note">(卒研既定: 65%)</span></label>
+                                    <span id="tapeValMinVal" class="param-val font-mono-num">65%</span>
+                                </div>
+                                <input id="tapeValMinSlider" type="range" min="0.20" max="0.95" step="0.01" value="0.65">
+                            </div>
+                        </div>
+                    </details>
+
+                    <!-- 共通打突区間判定条件（全方式に完全同一適用） -->
+                    <div class="param-group">
+                        <h3 class="text-xs font-extrabold text-slate-800 mb-2">
+                            <i class="fa-solid fa-stopwatch text-sky-600 mr-1"></i>3. 共通の打突区間判定条件（3方式すべて同一適用）
+                        </h3>
+                        <div class="grid grid-cols-2 gap-2 mb-2">
+                            <label class="text-xs font-bold text-slate-700">開始基準
+                                <select id="strikeTimingModeSelect" class="mt-1">
+                                    <option value="full-motion" selected>全動作（構えから）</option>
+                                    <option value="downswing">振り下ろしのみ</option>
+                                </select>
+                            </label>
+                            <label class="text-xs font-bold text-slate-700">終了速度閾値
+                                <select id="endModeSelect" class="mt-1">
+                                    <option value="fps" selected>卒研既定（fps別）</option>
+                                    <option value="fixed">固定 2.5%</option>
+                                </select>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-2 mt-3">
+                        <button id="rerunCachedBtn" type="button" class="btn btn-emerald w-full" disabled>
+                            <i class="fa-solid fa-rotate"></i><span>変更した条件で3方式を即時再比較</span>
+                        </button>
+                        <button id="logThreeToTableBtn" type="button" class="btn w-full" disabled>
+                            <i class="fa-solid fa-table-list text-indigo-600"></i><span>現在の3方式結果を比較ログ表に追加</span>
+                        </button>
+                    </div>
+                </section>
+            </aside>
+
+            <!-- 右ペイン: 3方式横並び比較カード・マスク切替ビュー・3系列重ね速度波形 -->
+            <section class="space-y-4">
+                <!-- 3方式の定量比較サマリーカード（クリックで詳細検査対象を切替） -->
+                <div class="panel-card">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <div>
+                            <h2 class="text-base font-extrabold text-slate-900 m-0">
+                                <i class="fa-solid fa-scale-unbalanced-flip text-violet-600 mr-1.5"></i>同一動画での3方式 定量比較結果
+                            </h2>
+                            <p id="commonRuleSummary" class="text-xs text-slate-500 m-0 mt-0.5">
+                                動画を読み込んで「3方式を一括解析して比較する」を押すと、色テープ基準との位置誤差・先端一致率・打突時間を同時算出します。
+                            </p>
+                        </div>
+                        <button id="exportAllFramesCsvBtn" type="button" class="btn text-xs" disabled>
+                            <i class="fa-solid fa-file-csv text-emerald-600"></i><span>全コマ3方式CSV出力</span>
+                        </button>
+                    </div>
+
+                    <div class="method-cards-grid" id="methodCardsGrid">
+                        <!-- 方式③ HSV色テープ（基準） -->
+                        <div class="method-card active-hsv" data-inspect-method="hsv_tape">
+                            <div class="flex items-center justify-between gap-1 mb-1">
+                                <span class="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-900">
+                                    <span class="method-dot" style="background:#10b981"></span>③ HSV色テープ（卒研採用）
+                                </span>
+                                <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">比較基準</span>
+                            </div>
+                            <div id="cardDuration-hsv_tape" class="text-2xl font-black text-emerald-700 font-mono-num">--- ms</div>
+                            <div id="cardVerdict-hsv_tape" class="text-[11px] font-bold text-slate-500 mb-2">解析待機中</div>
+                            <div class="grid grid-cols-2 gap-1.5 text-[11px] border-t border-emerald-200/70 pt-2 font-mono-num">
+                                <div><span class="text-slate-500 font-sans block">全コマ検出率</span><strong id="cardHit-hsv_tape" class="text-slate-800">---%</strong></div>
+                                <div><span class="text-slate-500 font-sans block">判定フレーム</span><strong id="cardFrames-hsv_tape" class="text-slate-800">#-→#-→#-</strong></div>
+                            </div>
+                        </div>
+
+                        <!-- 方式① フレーム間差分 -->
+                        <div class="method-card" data-inspect-method="frame_diff">
+                            <div class="flex items-center justify-between gap-1 mb-1">
+                                <span class="inline-flex items-center gap-1.5 text-xs font-extrabold text-orange-900">
+                                    <span class="method-dot" style="background:#f97316"></span>① フレーム間差分（動体）
+                                </span>
+                                <span class="text-[10px] px-1.5 py-0.5 rounded bg-orange-100 text-orange-800 font-bold">テープなし</span>
+                            </div>
+                            <div id="cardDuration-frame_diff" class="text-2xl font-black text-slate-900 font-mono-num">--- ms</div>
+                            <div id="cardVerdict-frame_diff" class="text-[11px] font-bold text-slate-500 mb-2">解析待機中</div>
+                            <div class="grid grid-cols-2 gap-1.5 text-[11px] border-t border-slate-200 pt-2 font-mono-num">
+                                <div><span class="text-slate-500 font-sans block">動体検出 / 先端一致</span><strong id="cardHit-frame_diff" class="text-slate-800">---% / ---%</strong></div>
+                                <div><span class="text-slate-500 font-sans block">対テープ平均誤差</span><strong id="cardErr-frame_diff" class="text-orange-700">--- px</strong></div>
+                            </div>
+                        </div>
+
+                        <!-- 方式② Cannyエッジ＋Hough直線 -->
+                        <div class="method-card" data-inspect-method="edge_hough">
+                            <div class="flex items-center justify-between gap-1 mb-1">
+                                <span class="inline-flex items-center gap-1.5 text-xs font-extrabold text-violet-900">
+                                    <span class="method-dot" style="background:#8b5cf6"></span>② エッジ＋Hough直線
+                                </span>
+                                <span class="text-[10px] px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 font-bold">テープなし</span>
+                            </div>
+                            <div id="cardDuration-edge_hough" class="text-2xl font-black text-slate-900 font-mono-num">--- ms</div>
+                            <div id="cardVerdict-edge_hough" class="text-[11px] font-bold text-slate-500 mb-2">解析待機中</div>
+                            <div class="grid grid-cols-2 gap-1.5 text-[11px] border-t border-slate-200 pt-2 font-mono-num">
+                                <div><span class="text-slate-500 font-sans block">直線検出 / 先端一致</span><strong id="cardHit-edge_hough" class="text-slate-800">---% / ---%</strong></div>
+                                <div><span class="text-slate-500 font-sans block">対テープ平均誤差</span><strong id="cardErr-edge_hough" class="text-violet-700">--- px</strong></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 自動考察サマリー（なぜ差が出たかの画像処理的要因） -->
+                    <div id="diagnosticInsightBox" class="hidden mt-3 rounded-lg border border-sky-200 bg-sky-50/70 px-3 py-2.5 text-xs text-slate-700 leading-relaxed"></div>
+                </div>
+
+                <!-- 映像・各方式二値マスク・Hough直線オーバーレイ確認ビュー -->
+                <div class="panel-card">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                        <div class="mode-seg" role="tablist" aria-label="画像処理マスク表示モード">
+                            <button type="button" class="active" data-view-mode="compare-all">3方式同時比較</button>
+                            <button type="button" data-view-mode="diff-mask">① フレーム差分マスク</button>
+                            <button type="button" data-view-mode="edge-mask">② エッジ＋Hough直線マスク</button>
+                            <button type="button" data-view-mode="hsv-mask">③ HSV色テープマスク</button>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-3">
+                            <label class="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
+                                <input id="showTrailsToggle" type="checkbox" checked class="w-4 h-4 accent-sky-600">軌跡を表示
+                            </label>
+                            <label class="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
+                                <input id="showHoughLinesToggle" type="checkbox" checked class="w-4 h-4 accent-violet-600">Hough検出直線
+                            </label>
+                            <span id="frameRenderBadge" class="text-[11px] text-slate-500 font-mono-num">待機中</span>
+                        </div>
+                    </div>
+
+                    <div class="preview-stage">
+                        <video id="sourceVideo" muted playsinline preload="auto"></video>
+                        <canvas id="previewCanvas" aria-label="3方式画像処理比較キャンバス"></canvas>
+                        <div id="previewEmpty" class="absolute inset-0 grid place-items-center text-slate-300 text-sm pointer-events-none px-4 text-center">
+                            動画を選択して解析すると、緑＝HSV色テープ・橙＝フレーム差分・紫＝エッジ＋Hough直線の検出結果をコマ単位で比較できます
+                        </div>
+                    </div>
+
+                    <!-- 凡例＋現在フレームでの3方式検出ステータス -->
+                    <div class="mt-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-3">
+                            <span class="inline-flex items-center gap-1 font-bold text-emerald-800"><span class="method-dot" style="background:#10b981"></span>緑丸: HSV色テープ</span>
+                            <span class="inline-flex items-center gap-1 font-bold text-orange-800"><span class="method-dot" style="background:#f97316"></span>橙菱形: フレーム差分</span>
+                            <span class="inline-flex items-center gap-1 font-bold text-violet-800"><span class="method-dot" style="background:#8b5cf6"></span>紫四角＋直線: エッジHough</span>
+                        </div>
+                        <span id="frameThreeStatus" class="font-mono-num text-[11px] text-slate-600">---</span>
+                    </div>
+
+                    <!-- コマ送り・スロー再生バー -->
+                    <div class="flex flex-wrap items-center gap-2.5 mt-3 pt-3 border-t border-slate-200">
+                        <div class="flex items-center gap-1">
+                            <button type="button" class="btn px-2.5 font-mono-num" data-step="-5" disabled>-5</button>
+                            <button type="button" class="btn px-3" data-step="-1" title="1コマ戻る" disabled><i class="fa-solid fa-backward-step"></i></button>
+                            <button id="playToggleBtn" type="button" class="btn btn-primary px-3.5" title="再生 / 停止" disabled><i class="fa-solid fa-play"></i></button>
+                            <button type="button" class="btn px-3" data-step="1" title="1コマ進む" disabled><i class="fa-solid fa-forward-step"></i></button>
+                            <button type="button" class="btn px-2.5 font-mono-num" data-step="5" disabled>+5</button>
+                        </div>
+
+                        <div class="font-mono-num text-xs">
+                            <strong id="currentFrameLabel" class="text-sm text-slate-900">#---</strong>
+                            <span id="currentTimeLabel" class="text-slate-500 ml-1">--- ms</span>
+                            <span id="inspectingMethodBadge" class="ml-2 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-sans font-bold">表示区間: ③ HSV色テープ</span>
+                        </div>
+
+                        <div class="ml-auto flex items-center gap-2">
+                            <span class="text-xs text-slate-500 font-bold">再生速度</span>
+                            <select id="playRateSelect" class="w-auto min-h-[34px] text-xs" aria-label="再生速度">
+                                <option value="0.1">0.1x</option>
+                                <option value="0.25" selected>0.25x</option>
+                                <option value="0.5">0.5x</option>
+                                <option value="1">1.0x</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="mt-2">
+                        <div class="timeline-track-wrap">
+                            <div id="timelineSelectedBar" class="timeline-selected-bar" style="left:0%;width:0%"></div>
+                            <i id="timelinePeakTick" class="timeline-peak-tick" style="left:0%"></i>
+                            <input id="frameSlider" type="range" min="0" max="0" step="1" value="0" disabled aria-label="フレーム移動スライダー">
+                        </div>
+                        <div class="jump-pills">
+                            <button id="jumpStartBtn" type="button" class="btn jump-pill start" disabled><i class="fa-solid fa-flag"></i><span>開始へ</span><b id="jumpStartNum" class="font-mono-num"></b></button>
+                            <button id="jumpPeakBtn" type="button" class="btn jump-pill peak" disabled><i class="fa-solid fa-bolt"></i><span>最高速へ</span><b id="jumpPeakNum" class="font-mono-num"></b></button>
+                            <button id="jumpEndBtn" type="button" class="btn jump-pill end" disabled><i class="fa-solid fa-flag-checkered"></i><span>終了へ</span><b id="jumpEndNum" class="font-mono-num"></b></button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3方式重ね描き先端速度グラフ -->
+                <div class="panel-card">
+                    <div class="section-title">
+                        <span><i class="fa-solid fa-chart-line text-sky-600 mr-1.5"></i>3方式の検出先端速度波形（重ね描き比較）</span>
+                        <span class="text-[11px] text-slate-500">上の3方式カードをクリックすると開始・終了縦線の対象方式を切り替えられます</span>
+                    </div>
+                    <canvas id="speedGraphCanvas" class="w-full h-52 block border border-slate-100 rounded-lg bg-slate-50/50 cursor-pointer"></canvas>
+                    <p class="text-[11px] text-slate-500 mt-1.5">
+                        実線カラー: <strong class="text-emerald-700">緑＝③ HSV色テープ</strong> ／ <strong class="text-orange-600">橙＝① フレーム間差分</strong> ／ <strong class="text-violet-700">紫＝② エッジ＋Hough直線</strong>（黒縦線＝現在フレーム、クリックで移動）。
+                    </p>
+                </div>
+            </section>
+        </div>
+
+        <!-- 全幅: 卒論実験用の方式・条件比較ログテーブル -->
+        <section class="panel-card mt-4">
+            <div class="section-title">
+                <span><i class="fa-solid fa-table text-indigo-600 mr-1.5"></i>方式・パラメータ比較実験ログ（卒論データ出力用）</span>
+                <div class="flex items-center gap-2">
+                    <button id="exportCompareCsvBtn" type="button" class="btn text-xs py-1 px-2.5 min-h-[32px]" disabled>
+                        <i class="fa-solid fa-download"></i>比較表CSV出力
+                    </button>
+                    <button id="clearCompareBtn" type="button" class="btn text-xs py-1 px-2.5 min-h-[32px]" disabled>
+                        クリア
+                    </button>
+                </div>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="compare-table">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>画像処理方式</th>
+                            <th>主要条件パラメータ</th>
+                            <th>検出率</th>
+                            <th>先端一致率 (5%圏)</th>
+                            <th>平均位置誤差</th>
+                            <th>判定区間</th>
+                            <th>打突時間</th>
+                            <th>対テープ時間差</th>
+                            <th>自動判定結果</th>
+                        </tr>
+                    </thead>
+                    <tbody id="compareTableBody" class="font-mono-num">
+                        <tr>
+                            <td colspan="10" class="text-center text-slate-400 py-6 font-sans">
+                                動画を解析すると、①フレーム間差分・②エッジ＋Hough直線・③HSV色テープの比較結果が自動記録されます。
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <script src="./video-editor-runtime.js?v=20261005"></script>
+    <script>
+    (function (global) {
+        'use strict';
+
+        const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+
+        // 卒研本採用のHSV定数＋標準的なマーカーレスCV初期条件
+        const DEFAULT_MARKERLESS_PARAMS = Object.freeze({
+            // 方式① フレーム間差分
+            diffThreshold: 22,
+            diffStepFrames: 1,
+            diffMinPixels: 12,
+            diffTipMode: 'slender-top', // 'slender-top' | 'global-top' | 'largest-centroid'
+            // 方式② Canny風エッジ（Sobel + NMS）＋Hough直線検出
+            edgeThreshold: 48,
+            houghMinVotes: 26,
+            excludeAxisLines: false,
+            edgeMotionGate: false,
+            // 方式③ HSV色テープ（卒研 index.html デフォルト完全同一）
+            tapeHueTolerance: 24,
+            tapeSaturationMin: 0.35,
+            tapeValueMin: 0.65,
+            tapeMinPixels: 8,
+            tapeMaxPixels: 1200,
+            maxBoxPx: 70,
+            // 共通打突区間判定（卒研 VIDEO_TAPE_RULE 完全同一）
+            strikeTimingMode: 'full-motion',
+            tapeEndMode: 'fps',
+            startRatioPercent: 3.0,
+            startMs: 12.5,
+            endSearchMs: 450,
+            interpGapMs: 25,
+            minTapeConfidence: 0.18,
+            minTapeHitRate: 0.45,
+            referenceScaleMeters: 1.55
+        });
+
+        // ===== 1. 前処理: グレースケール変換＋3x3平滑化 =====
+        function rgbaToSmoothedGray(rgba, width, height, smooth = true) {
+            const total = width * height;
+            const raw = new Uint8Array(total);
+            for (let i = 0, p = 0; i < total; i++, p += 4) {
+                raw[i] = (77 * rgba[p] + 150 * rgba[p + 1] + 29 * rgba[p + 2]) >> 8;
+            }
+            if (!smooth || width < 3 || height < 3) return raw;
+            const temp = new Uint16Array(total);
+            const out = new Uint8Array(total);
+            for (let y = 0; y < height; y++) {
+                const row = y * width;
+                temp[row] = raw[row] << 2;
+                for (let x = 1; x < width - 1; x++) {
+                    temp[row + x] = raw[row + x - 1] + (raw[row + x] << 1) + raw[row + x + 1];
+                }
+                temp[row + width - 1] = raw[row + width - 1] << 2;
+            }
+            for (let x = 0; x < width; x++) {
+                out[x] = temp[x] >> 2;
+                out[(height - 1) * width + x] = temp[(height - 1) * width + x] >> 2;
+            }
+            for (let y = 1; y < height - 1; y++) {
+                const row = y * width;
+                for (let x = 0; x < width; x++) {
+                    out[row + x] = (temp[row - width + x] + (temp[row + x] << 1) + temp[row + width + x]) >> 4;
+                }
+            }
+            return out;
+        }
+
+        // ===== 2. 方式③ HSV色テープ抽出（卒研本採用ベースライン） =====
+        function hsvFromRgb(r, g, b) {
+            const rn = r / 255, gn = g / 255, bn = b / 255;
+            const max = Math.max(rn, gn, bn);
+            const min = Math.min(rn, gn, bn);
+            const d = max - min;
+            let h = 0;
+            if (d > 1e-6) {
+                if (max === rn) h = ((gn - bn) / d) % 6;
+                else if (max === gn) h = (bn - rn) / d + 2;
+                else h = (rn - gn) / d + 4;
+                h *= 60;
+                if (h < 0) h += 360;
+            }
+            return { h, s: max <= 1e-6 ? 0 : d / max, v: max };
+        }
+
+        function detectHsvTapeTip(rgba, width, height, params, previous = null, timeMs = 0, needVisualMask = false) {
+            const total = width * height;
+            const mask = new Uint8Array(total);
+            const satArr = new Float32Array(total);
+            const valArr = new Float32Array(total);
+            const tol = clamp(Number(params.tapeHueTolerance ?? 24), 4, 75);
+            const minSat = clamp(Number(params.tapeSaturationMin ?? 0.35), 0.02, 0.99);
+            const minVal = clamp(Number(params.tapeValueMin ?? 0.65), 0.02, 0.99);
+            const lowH = 60 - tol * 0.625;
+            const highH = 60 + tol;
+
+            let matchedPixelTotal = 0;
+            for (let i = 0, p = 0; i < total; i++, p += 4) {
+                if (rgba[p + 3] < 120) continue;
+                const hsv = hsvFromRgb(rgba[p], rgba[p + 1], rgba[p + 2]);
+                if (hsv.s >= minSat && hsv.v >= minVal && hsv.h >= lowH && hsv.h <= highH) {
+                    mask[i] = 1;
+                    satArr[i] = hsv.s;
+                    valArr[i] = hsv.v;
+                    matchedPixelTotal++;
+                }
+            }
+
+            const scale = Math.max(0.25, Math.min(2.2, Math.max(width, height) / 745));
+            const minPixels = Math.max(2, Math.round(Number(params.tapeMinPixels ?? 8) * scale));
+            const maxPixels = Math.max(minPixels + 10, Math.round(Number(params.tapeMaxPixels ?? 1200) * scale * scale));
+            const maxBox = Math.max(12, Math.round(Number(params.maxBoxPx ?? 70) * scale));
+
+            const dt = previous && Number.isFinite(previous.timeMs) && timeMs > previous.timeMs ? (timeMs - previous.timeMs) : NaN;
+            const fresh = Number.isFinite(dt) && dt <= 65;
+            const predX = fresh ? clamp(previous.x + (previous.vx || 0) * dt, 0, width) : previous?.x;
+            const predY = fresh ? clamp(previous.y + (previous.vy || 0) * dt, 0, height) : previous?.y;
+            const maxMove = fresh ? Math.max(46 * scale, dt * 2.88 * scale) : Infinity;
+
+            const visited = new Uint8Array(total);
+            const queue = new Int32Array(total);
+            const candidates = [];
+
+            for (let idx = 0; idx < total; idx++) {
+                if (!mask[idx] || visited[idx]) continue;
+                let head = 0, tail = 0;
+                queue[tail++] = idx;
+                visited[idx] = 1;
+                let count = 0, sumX = 0, sumY = 0, satSum = 0, valSum = 0;
+                let x0 = width, y0 = height, x1 = 0, y1 = 0;
+                while (head < tail) {
+                    const cur = queue[head++];
+                    const y = Math.floor(cur / width);
+                    const x = cur - y * width;
+                    count++;
+                    sumX += x; sumY += y;
+                    satSum += satArr[cur]; valSum += valArr[cur];
+                    if (x < x0) x0 = x;
+                    if (x > x1) x1 = x;
+                    if (y < y0) y0 = y;
+                    if (y > y1) y1 = y;
+                    for (let ny = Math.max(0, y - 1); ny <= Math.min(height - 1, y + 1); ny++) {
+                        const row = ny * width;
+                        for (let nx = Math.max(0, x - 1); nx <= Math.min(width - 1, x + 1); nx++) {
+                            const nIdx = row + nx;
+                            if (mask[nIdx] && !visited[nIdx]) {
+                                visited[nIdx] = 1;
+                                queue[tail++] = nIdx;
+                            }
+                        }
+                    }
+                }
+                const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+                if (count < minPixels || count > maxPixels || bw > maxBox || bh > maxBox) continue;
+                const fill = count / Math.max(1, bw * bh);
+                const aspect = Math.max(bw, bh) / Math.max(1, Math.min(bw, bh));
+                const touchesBorder = x0 <= 1 || y0 <= 1 || x1 >= width - 2 || y1 >= height - 2;
+                const areaRatio = count / Math.max(1, total);
+                const meanSat = satSum / count;
+                const meanVal = valSum / count;
+                const chroma = meanSat * 0.72 + meanVal * 0.28;
+                if (fill < 0.23 || aspect > 10 || touchesBorder || areaRatio < 0.000025 || areaRatio > 0.002) continue;
+
+                const cx = sumX / count, cy = sumY / count;
+                const predDist = Number.isFinite(predX) ? Math.hypot(cx - predX, cy - predY) : 0;
+                if (fresh && predDist > maxMove) continue;
+                const continuity = fresh ? Math.max(0.08, 1 - predDist / maxMove) : 0.7;
+                const compactness = clamp(fill * 1.4, 0.2, 1);
+                const sizeTerm = clamp(Math.log2(count + 1) / 5.5, 0.25, 1);
+                const quality = clamp(compactness * 0.26 + sizeTerm * 0.22 + continuity * 0.24 + chroma * 0.28, 0, 1);
+                const score = count * compactness * (0.45 + chroma * 0.85) * (fresh ? (0.45 + continuity) : 1);
+                candidates.push({ x: cx, y: cy, x0, y0, x1, y1, bw, bh, count, fill, quality, score });
+            }
+
+            candidates.sort((a, b) => b.score - a.score);
+            const best = candidates[0] || null;
+            const second = candidates[1] || null;
+            const ambiguous = !fresh && !!best && !!second && second.score >= best.score * 0.80;
+            const hit = (!ambiguous && best)
+                ? {
+                    x: best.x,
+                    y: best.y,
+                    nx: best.x / width,
+                    ny: best.y / height,
+                    x0: best.x0, y0: best.y0, x1: best.x1, y1: best.y1,
+                    count: best.count,
+                    quality: best.quality,
+                    vx: fresh ? (best.x - previous.x) / dt : 0,
+                    vy: fresh ? (best.y - previous.y) / dt : 0,
+                    source: 'hsv_tape',
+                    timeMs
+                }
+                : null;
+
+            return {
+                hit,
+                matchedPixelTotal,
+                visualMask: needVisualMask ? mask : null
+            };
+        }
+
+        // ===== 3. 方式① フレーム間差分（動体先端抽出・マーカーレス） =====
+        function detectFrameDiffTip(currGray, prevGray, width, height, params, previous = null, timeMs = 0, needVisualMask = false) {
+            const total = width * height;
+            const mask = new Uint8Array(total);
+            if (!currGray || !prevGray || currGray.length !== total || prevGray.length !== total) {
+                return { hit: null, matchedPixelTotal: 0, visualMask: needVisualMask ? mask : null };
+            }
+
+            const diffTh = clamp(Number(params.diffThreshold ?? 22), 3, 200);
+            let matchedPixelTotal = 0;
+            for (let i = 0; i < total; i++) {
+                const d = currGray[i] - prevGray[i];
+                if ((d >= 0 ? d : -d) >= diffTh) {
+                    mask[i] = 1;
+                    matchedPixelTotal++;
+                }
+            }
+
+            const scale = Math.max(0.25, Math.min(2.2, Math.max(width, height) / 745));
+            const minPixels = Math.max(2, Math.round(Number(params.diffMinPixels ?? 12) * scale));
+            const tipMode = params.diffTipMode || 'slender-top';
+
+            if (matchedPixelTotal < minPixels) {
+                return { hit: null, matchedPixelTotal, visualMask: needVisualMask ? mask : null };
+            }
+
+            // global-top: 全動体画素のうち最上端近傍の平均座標
+            if (tipMode === 'global-top') {
+                let topY = height;
+                for (let i = 0; i < total; i++) {
+                    if (mask[i]) {
+                        const y = Math.floor(i / width);
+                        if (y < topY) topY = y;
+                    }
+                }
+                const bandMaxY = Math.min(height - 1, topY + Math.max(3, Math.round(8 * scale)));
+                let sx = 0, sy = 0, cnt = 0;
+                for (let y = topY; y <= bandMaxY; y++) {
+                    const row = y * width;
+                    for (let x = 0; x < width; x++) {
+                        if (mask[row + x]) { sx += x; sy += y; cnt++; }
+                    }
+                }
+                if (cnt < Math.max(2, Math.round(minPixels * 0.3))) {
+                    return { hit: null, matchedPixelTotal, visualMask: needVisualMask ? mask : null };
+                }
+                const cx = sx / cnt, cy = sy / cnt;
+                return {
+                    hit: {
+                        x: cx, y: cy, nx: cx / width, ny: cy / height,
+                        x0: Math.max(0, Math.round(cx - 8)), y0: topY,
+                        x1: Math.min(width - 1, Math.round(cx + 8)), y1: bandMaxY,
+                        count: cnt, quality: 0.55, source: 'frame_diff', timeMs
+                    },
+                    matchedPixelTotal,
+                    visualMask: needVisualMask ? mask : null
+                };
+            }
+
+            // 8近傍連結成分ラベリング
+            const visited = new Uint8Array(total);
+            const queue = new Int32Array(total);
+            const blobs = [];
+
+            for (let idx = 0; idx < total; idx++) {
+                if (!mask[idx] || visited[idx]) continue;
+                let head = 0, tail = 0;
+                queue[tail++] = idx;
+                visited[idx] = 1;
+                let count = 0, sumX = 0, sumY = 0;
+                let x0 = width, y0 = height, x1 = 0, y1 = 0;
+                let topSumX = 0, topSumY = 0, topCount = 0;
+
+                // 第1パスでバウンディングボックスと重心を算出
+                const startHead = 0;
+                while (head < tail) {
+                    const cur = queue[head++];
+                    const y = Math.floor(cur / width);
+                    const x = cur - y * width;
+                    count++;
+                    sumX += x; sumY += y;
+                    if (x < x0) x0 = x;
+                    if (x > x1) x1 = x;
+                    if (y < y0) y0 = y;
+                    if (y > y1) y1 = y;
+                    for (let ny = Math.max(0, y - 1); ny <= Math.min(height - 1, y + 1); ny++) {
+                        const row = ny * width;
+                        for (let nx = Math.max(0, x - 1); nx <= Math.min(width - 1, x + 1); nx++) {
+                            const nIdx = row + nx;
+                            if (mask[nIdx] && !visited[nIdx]) {
+                                visited[nIdx] = 1;
+                                queue[tail++] = nIdx;
+                            }
+                        }
+                    }
+                }
+                if (count < minPixels) continue;
+
+                // コンポーネント内の上端バンド（先端候補点）を算出
+                const topBandLimit = y0 + Math.max(3, Math.round(6 * scale));
+                for (let q = startHead; q < tail; q++) {
+                    const cur = queue[q];
+                    const y = Math.floor(cur / width);
+                    if (y <= topBandLimit) {
+                        topSumX += (cur - y * width);
+                        topSumY += y;
+                        topCount++;
+                    }
+                }
+
+                const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+                const cx = sumX / count, cy = sumY / count;
+                const tipX = topCount > 0 ? topSumX / topCount : cx;
+                const tipY = topCount > 0 ? topSumY / topCount : cy;
+                blobs.push({ cx, cy, tipX, tipY, x0, y0, x1, y1, bw, bh, count });
+            }
+
+            if (!blobs.length) {
+                return { hit: null, matchedPixelTotal, visualMask: needVisualMask ? mask : null };
+            }
+
+            let chosen = null;
+            if (tipMode === 'largest-centroid') {
+                blobs.sort((a, b) => b.count - a.count);
+                const b = blobs[0];
+                chosen = { x: b.cx, y: b.cy, blob: b, quality: 0.5 };
+            } else {
+                // slender-top: 巨大すぎる全身塊よりも上方・細長または遠位先端クラスタを評価しつつ、全身と一体化した場合は上端先端点を取る
+                const dt = previous && Number.isFinite(previous.timeMs) && timeMs > previous.timeMs ? (timeMs - previous.timeMs) : NaN;
+                const fresh = Number.isFinite(dt) && dt <= 65;
+                let bestScore = -1;
+                for (const b of blobs) {
+                    const areaRatio = b.count / Math.max(1, total);
+                    const aspect = Math.max(b.bw, b.bh) / Math.max(1, Math.min(b.bw, b.bh));
+                    const heightBonus = 1.15 - (b.tipY / Math.max(1, height)) * 0.75;
+                    // 全身シルエットのような巨大領域(>4%画面)は減点、竹刀規模の中小細長クラスタを加点
+                    const sizeWeight = areaRatio > 0.04 ? 0.42 : (areaRatio > 0.015 ? 0.72 : 1.0);
+                    const slenderWeight = clamp(0.7 + Math.min(aspect, 6) * 0.12, 0.7, 1.45);
+                    let contWeight = 1.0;
+                    if (fresh && previous) {
+                        const dist = Math.hypot(b.tipX - previous.x, b.tipY - previous.y);
+                        const maxD = Math.max(60 * scale, dt * 3.2 * scale);
+                        contWeight = dist <= maxD ? (1.25 - 0.5 * (dist / maxD)) : 0.55;
+                    }
+                    const score = Math.sqrt(b.count) * heightBonus * sizeWeight * slenderWeight * contWeight;
+                    if (score > bestScore) {
+                        bestScore = score;
+                        chosen = { x: b.tipX, y: b.tipY, blob: b, quality: clamp(0.35 + sizeWeight * 0.4, 0.2, 0.85) };
+                    }
+                }
+            }
+
+            const hit = chosen ? {
+                x: chosen.x,
+                y: chosen.y,
+                nx: chosen.x / width,
+                ny: chosen.y / height,
+                x0: chosen.blob.x0, y0: chosen.blob.y0, x1: chosen.blob.x1, y1: chosen.blob.y1,
+                count: chosen.blob.count,
+                quality: chosen.quality,
+                source: 'frame_diff',
+                timeMs
+            } : null;
+
+            return {
+                hit,
+                matchedPixelTotal,
+                visualMask: needVisualMask ? mask : null
+            };
+        }
+
+        // ===== 4. 方式② Canny風エッジ（Sobel + 4方向NMS）＋Hough直線検出（マーカーレス） =====
+        const HOUGH_ANGLES = 90; // 0..178° (2°刻み)
+        const HOUGH_COS = new Float32Array(HOUGH_ANGLES);
+        const HOUGH_SIN = new Float32Array(HOUGH_ANGLES);
+        for (let a = 0; a < HOUGH_ANGLES; a++) {
+            const rad = (a * 2 * Math.PI) / 180;
+            HOUGH_COS[a] = Math.cos(rad);
+            HOUGH_SIN[a] = Math.sin(rad);
+        }
+
+        function detectEdgeHoughTip(currGray, prevGray, width, height, params, previous = null, timeMs = 0, needVisualMask = false) {
+            const total = width * height;
+            const edgeMask = new Uint8Array(total);
+            if (!currGray || width < 8 || height < 8) {
+                return { hit: null, lineSegments: [], matchedPixelTotal: 0, visualMask: needVisualMask ? edgeMask : null };
+            }
+
+            // 高速かつ十分な角度分解能のため、Hough投票は最大辺320px以下の作業グリッドで実行し元座標へ投影
+            const maxHoughSide = 320;
+            const step = Math.max(1, Math.ceil(Math.max(width, height) / maxHoughSide));
+            const gw = Math.floor(width / step);
+            const gh = Math.floor(height / step);
+            const gTotal = gw * gh;
+
+            const gGray = step === 1 ? currGray : new Uint8Array(gTotal);
+            let gMotion = null;
+            const useMotionGate = !!params.edgeMotionGate;
+            const motionTh = Math.max(4, Math.round(Number(params.diffThreshold ?? 22) * 0.75));
+
+            if (step > 1) {
+                for (let gy = 0; gy < gh; gy++) {
+                    const sRow = (gy * step) * width;
+                    const dRow = gy * gw;
+                    for (let gx = 0; gx < gw; gx++) {
+                        gGray[dRow + gx] = currGray[sRow + gx * step];
+                    }
+                }
+            }
+
+            if (useMotionGate) {
+                gMotion = new Uint8Array(gTotal);
+                if (prevGray && prevGray.length === total) {
+                    for (let gy = 1; gy < gh - 1; gy++) {
+                        const sRow = (gy * step) * width;
+                        const dRow = gy * gw;
+                        for (let gx = 1; gx < gw - 1; gx++) {
+                            const sIdx = sRow + gx * step;
+                            const d = currGray[sIdx] - prevGray[sIdx];
+                            if ((d >= 0 ? d : -d) >= motionTh) {
+                                // 3x3近傍を動体有効化
+                                gMotion[dRow + gx] = 1;
+                                gMotion[dRow + gx - 1] = 1;
+                                gMotion[dRow + gx + 1] = 1;
+                                gMotion[dRow - gw + gx] = 1;
+                                gMotion[dRow + gw + gx] = 1;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Sobel勾配強度と方向量子化 (0:水平勾配, 1:45°, 2:垂直勾配, 3:135°)
+            const mag = new Float32Array(gTotal);
+            const dir = new Uint8Array(gTotal);
+            const edgeTh = clamp(Number(params.edgeThreshold ?? 48), 8, 240);
+
+            for (let y = 1; y < gh - 1; y++) {
+                const r0 = (y - 1) * gw, r1 = y * gw, r2 = (y + 1) * gw;
+                for (let x = 1; x < gw - 1; x++) {
+                    if (useMotionGate && !gMotion[r1 + x]) continue;
+                    const gx = -gGray[r0 + x - 1] + gGray[r0 + x + 1]
+                             - (gGray[r1 + x - 1] << 1) + (gGray[r1 + x + 1] << 1)
+                             - gGray[r2 + x - 1] + gGray[r2 + x + 1];
+                    const gy = -gGray[r0 + x - 1] - (gGray[r0 + x] << 1) - gGray[r0 + x + 1]
+                             + gGray[r2 + x - 1] + (gGray[r2 + x] << 1) + gGray[r2 + x + 1];
+                    const m = Math.hypot(gx, gy) * 0.25;
+                    if (m < edgeTh) continue;
+                    mag[r1 + x] = m;
+                    const ax = gx >= 0 ? gx : -gx;
+                    const ay = gy >= 0 ? gy : -gy;
+                    if (ay <= ax * 0.4142) dir[r1 + x] = 0;
+                    else if (ay >= ax * 2.4142) dir[r1 + x] = 2;
+                    else dir[r1 + x] = (gx * gy > 0) ? 1 : 3;
+                }
+            }
+
+            // Canny風 非極大値抑制（NMS）で1px細線エッジを抽出
+            const edgeXs = [];
+            const edgeYs = [];
+            const edgeMags = [];
+            let matchedPixelTotal = 0;
+
+            for (let y = 2; y < gh - 2; y++) {
+                const row = y * gw;
+                for (let x = 2; x < gw - 2; x++) {
+                    const idx = row + x;
+                    const m = mag[idx];
+                    if (m < edgeTh) continue;
+                    const d = dir[idx];
+                    let m1 = 0, m2 = 0;
+                    if (d === 0) { m1 = mag[idx - 1]; m2 = mag[idx + 1]; }
+                    else if (d === 2) { m1 = mag[idx - gw]; m2 = mag[idx + gw]; }
+                    else if (d === 1) { m1 = mag[idx - gw - 1]; m2 = mag[idx + gw + 1]; }
+                    else { m1 = mag[idx - gw + 1]; m2 = mag[idx + gw - 1]; }
+
+                    if (m >= m1 && m >= m2) {
+                        edgeXs.push(x);
+                        edgeYs.push(y);
+                        edgeMags.push(m);
+                        matchedPixelTotal += step * step;
+                        if (needVisualMask) {
+                            const oy0 = y * step, ox0 = x * step;
+                            for (let dy = 0; dy < step && oy0 + dy < height; dy++) {
+                                for (let dx = 0; dx < step && ox0 + dx < width; dx++) {
+                                    edgeMask[(oy0 + dy) * width + (ox0 + dx)] = 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            const minVotes = Math.max(5, Math.round(Number(params.houghMinVotes ?? 26) / Math.max(1, step * 0.65)));
+            if (edgeXs.length < minVotes) {
+                return { hit: null, lineSegments: [], matchedPixelTotal, visualMask: needVisualMask ? edgeMask : null };
+            }
+
+            // エッジ過多時（複雑な体育館背景）は強度上位エッジに絞って高速性を維持
+            let voteIndices = null;
+            const MAX_VOTE_POINTS = 2200;
+            if (edgeXs.length > MAX_VOTE_POINTS) {
+                const order = Array.from({ length: edgeXs.length }, (_, i) => i);
+                order.sort((a, b) => edgeMags[b] - edgeMags[a]);
+                voteIndices = order.slice(0, MAX_VOTE_POINTS);
+            }
+
+            const rhoStep = 2;
+            const diag = Math.ceil(Math.hypot(gw, gh));
+            const rhoBins = Math.ceil((diag * 2 + 1) / rhoStep) + 2;
+            const rhoOffset = diag;
+            const acc = new Uint16Array(HOUGH_ANGLES * rhoBins);
+            const excludeAxis = !!params.excludeAxisLines;
+
+            const nPts = voteIndices ? voteIndices.length : edgeXs.length;
+            for (let a = 0; a < HOUGH_ANGLES; a++) {
+                const deg = a * 2;
+                // 水平線(ρ=x*cos+y*sin -> deg≈90°が水平線、deg≈0°/180°が垂直線)
+                if (excludeAxis && (deg <= 8 || deg >= 172 || Math.abs(deg - 90) <= 8)) continue;
+                const c = HOUGH_COS[a], s = HOUGH_SIN[a];
+                const base = a * rhoBins;
+                for (let k = 0; k < nPts; k++) {
+                    const idx = voteIndices ? voteIndices[k] : k;
+                    const rho = edgeXs[idx] * c + edgeYs[idx] * s;
+                    const rBin = ((rho + rhoOffset) / rhoStep) | 0;
+                    acc[base + rBin]++;
+                }
+            }
+
+            // 上位ピーク直線を最大4本抽出し、連結線分（竹刀候補）を構成
+            const peaks = [];
+            for (let a = 0; a < HOUGH_ANGLES; a++) {
+                const base = a * rhoBins;
+                for (let r = 1; r < rhoBins - 1; r++) {
+                    const v = acc[base + r];
+                    if (v < minVotes) continue;
+                    if (v >= acc[base + r - 1] && v >= acc[base + r + 1]) {
+                        peaks.push({ a, r, votes: v });
+                    }
+                }
+            }
+            peaks.sort((p, q) => q.votes - p.votes);
+
+            const selectedPeaks = [];
+            for (const pk of peaks) {
+                if (selectedPeaks.length >= 4) break;
+                const tooClose = selectedPeaks.some(s => {
+                    const da = Math.min(Math.abs(pk.a - s.a), HOUGH_ANGLES - Math.abs(pk.a - s.a));
+                    return da <= 3 && Math.abs(pk.r - s.r) <= 4;
+                });
+                if (!tooClose) selectedPeaks.push(pk);
+            }
+
+            const segments = [];
+            const maxGapGrid = Math.max(4, Math.round(12 / step));
+            const minSegLenGrid = Math.max(8, Math.round(22 / step));
+
+            for (const pk of selectedPeaks) {
+                const c = HOUGH_COS[pk.a], s = HOUGH_SIN[pk.a];
+                const targetRho = pk.r * rhoStep - rhoOffset;
+                // 直線の接線ベクトル (-sin, cos)
+                const tx = -s, ty = c;
+                const inliers = [];
+                for (let k = 0; k < edgeXs.length; k++) {
+                    const x = edgeXs[k], y = edgeYs[k];
+                    const dist = Math.abs(x * c + y * s - targetRho);
+                    if (dist <= 2.2) {
+                        inliers.push({ x, y, t: x * tx + y * ty });
+                    }
+                }
+                if (inliers.length < minVotes * 0.7) continue;
+                inliers.sort((u, v) => u.t - v.t);
+
+                // 最大連続区間を抽出（背景ノイズの飛び地を分離）
+                let bestRunStart = 0, bestRunEnd = 0, curStart = 0;
+                for (let i = 1; i < inliers.length; i++) {
+                    if (inliers[i].t - inliers[i - 1].t > maxGapGrid) {
+                        if (inliers[i - 1].t - inliers[curStart].t > inliers[bestRunEnd].t - inliers[bestRunStart].t) {
+                            bestRunStart = curStart;
+                            bestRunEnd = i - 1;
+                        }
+                        curStart = i;
+                    }
+                }
+                if (inliers[inliers.length - 1].t - inliers[curStart].t > inliers[bestRunEnd].t - inliers[bestRunStart].t) {
+                    bestRunStart = curStart;
+                    bestRunEnd = inliers.length - 1;
+                }
+
+                const pA = inliers[bestRunStart];
+                const pB = inliers[bestRunEnd];
+                const segLen = Math.hypot(pB.x - pA.x, pB.y - pA.y);
+                const supportCount = bestRunEnd - bestRunStart + 1;
+                if (segLen < minSegLenGrid || supportCount < Math.max(5, minVotes * 0.55)) continue;
+
+                // 元解像度座標へ変換
+                const x1 = (pA.x + 0.5) * step, y1 = (pA.y + 0.5) * step;
+                const x2 = (pB.x + 0.5) * step, y2 = (pB.y + 0.5) * step;
+                // 画面端から画面端まで貫通する長大な建築直線（壁桟・天井梁・床線）も含めて記録（これ自体が誤検出要因として可視化される）
+                segments.push({
+                    x1, y1, x2, y2,
+                    len: segLen * step,
+                    votes: pk.votes,
+                    support: supportCount,
+                    thetaDeg: pk.a * 2
+                });
+            }
+
+            if (!segments.length) {
+                return { hit: null, lineSegments: [], matchedPixelTotal, visualMask: needVisualMask ? edgeMask : null };
+            }
+
+            // 最有力直線の選択と先端端点（上端または前フレーム連続端）の決定
+            const dt = previous && Number.isFinite(previous.timeMs) && timeMs > previous.timeMs ? (timeMs - previous.timeMs) : NaN;
+            const fresh = Number.isFinite(dt) && dt <= 65;
+            let bestChoice = null;
+            let bestScore = -1;
+
+            for (const seg of segments) {
+                // 2端点のうち上側（yが小さい方）を基本先端とし、直前フレームに十分近い端点があれば連続性を考慮
+                const endA = { x: seg.x1, y: seg.y1 };
+                const endB = { x: seg.x2, y: seg.y2 };
+                let tip = endA.y <= endB.y ? endA : endB;
+                let contBonus = 1.0;
+                if (fresh && previous) {
+                    const dA = Math.hypot(endA.x - previous.x, endA.y - previous.y);
+                    const dB = Math.hypot(endB.x - previous.x, endB.y - previous.y);
+                    const minD = Math.min(dA, dB);
+                    const scale = Math.max(0.25, Math.max(width, height) / 745);
+                    if (minD <= Math.max(55 * scale, dt * 3.0 * scale)) {
+                        tip = dA <= dB ? endA : endB;
+                        contBonus = 1.2;
+                    }
+                }
+                const score = seg.votes * (0.7 + Math.min(seg.support / Math.max(1, seg.len / step), 1.0) * 0.5) * contBonus;
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestChoice = { tip, seg };
+                }
+            }
+
+            const hit = bestChoice ? {
+                x: bestChoice.tip.x,
+                y: bestChoice.tip.y,
+                nx: bestChoice.tip.x / width,
+                ny: bestChoice.tip.y / height,
+                count: bestChoice.seg.support,
+                quality: clamp(bestChoice.seg.votes / (minVotes * 2.2), 0.22, 0.92),
+                source: 'edge_hough',
+                timeMs
+            } : null;
+
+            return {
+                hit,
+                lineSegments: segments,
+                matchedPixelTotal,
+                visualMask: needVisualMask ? edgeMask : null
+            };
+        }
+
+        // ===== 5. 共通打突区間判定エンジン（卒研 index.html / tape.html と完全同一） =====
+        function smoothScalarSG5(values, passes = 1) {
+            const source = Array.isArray(values) ? values.map(v => Number(v) || 0) : [];
+            if (source.length < 5 || passes <= 0) return source;
+            let current = source;
+            for (let pass = 0; pass < passes; pass++) {
+                current = current.map((v, idx) => {
+                    if (idx < 2 || idx >= current.length - 2) return v;
+                    return (-3 * current[idx - 2] + 12 * current[idx - 1] + 17 * current[idx] + 12 * current[idx + 1] - 3 * current[idx + 2]) / 35;
+                });
+            }
+            return current.map(v => Math.max(0, Number(v) || 0));
+        }
+
+        function tapeEndProfile(fps, mode = 'fps') {
+            const nominal = [30, 60, 120, 240].find(n => Math.abs(fps - n) <= n * 0.02) || null;
+            const fixed = mode === 'fixed' || mode === 'fixed25';
+            const percent = fixed ? 2.5 : ({ 30: 9.8, 60: 6, 120: 3.5 }[nominal] || 2.5);
+            return { effectiveFps: fps, nominalFps: nominal, percent, mode: fixed ? 'fixed' : 'fps' };
+        }
+
+        function buildTimingSeriesPure(frames, width, height, effectiveFps, params) {
+            const fps = Math.max(1, Number(effectiveFps || 60));
+            const minConf = Number(params.minTapeConfidence ?? 0.18);
+            const aspect = width > 0 && height > 0 ? height / width : 1;
+            const observed = frames.map(f => !!f?.tapePoint
+                && Number.isFinite(f.tapePoint.x) && Number.isFinite(f.tapePoint.y)
+                && Number.isFinite(f.timeMs)
+                && Number(f.tapeConfidence || 0) >= minConf);
+            const points = frames.map((f, i) => observed[i]
+                ? { x: f.tapePoint.x, y: f.tapePoint.y * aspect }
+                : null);
+            const validIndices = points.map((p, idx) => p ? idx : -1).filter(idx => idx >= 0);
+            const frameMs = 1000 / fps;
+            const maxGapMs = Math.max(0, Number(params.interpGapMs ?? 25));
+
+            for (let c = 0; c < validIndices.length - 1; c++) {
+                const left = validIndices[c];
+                const right = validIndices[c + 1];
+                const gap = right - left - 1;
+                const dt = frames[right].timeMs - frames[left].timeMs;
+                if (gap <= 0 || dt <= 0 || (dt - frameMs) > maxGapMs + 0.01) continue;
+                for (let k = 1; k <= gap; k++) {
+                    const idx = left + k;
+                    const ratio = clamp((frames[idx].timeMs - frames[left].timeMs) / dt, 0, 1);
+                    points[idx] = {
+                        x: points[left].x + (points[right].x - points[left].x) * ratio,
+                        y: points[left].y + (points[right].y - points[left].y) * ratio
+                    };
+                }
+            }
+
+            const sgPasses = frameMs < 10 ? 2 : 0;
+            if (sgPasses > 0) {
+                let runStart = null;
+                const smoothRun = (s, e) => {
+                    if (e - s + 1 < 5) return;
+                    const xs = smoothScalarSG5(points.slice(s, e + 1).map(p => p.x), sgPasses);
+                    const ys = smoothScalarSG5(points.slice(s, e + 1).map(p => p.y), sgPasses);
+                    for (let i = s; i <= e; i++) {
+                        points[i] = { x: xs[i - s], y: ys[i - s] };
+                    }
+                };
+                for (let i = 0; i < points.length; i++) {
+                    if (points[i]) { if (runStart === null) runStart = i; }
+                    else if (runStart !== null) { smoothRun(runStart, i - 1); runStart = null; }
+                }
+                if (runStart !== null) smoothRun(runStart, points.length - 1);
+            }
+
+            const scaleM = Number(params.referenceScaleMeters ?? 1.55);
+            const speeds = new Array(frames.length).fill(NaN);
+            speeds[0] = points[0] ? 0 : NaN;
+            for (let i = 1; i < frames.length; i++) {
+                const dtSec = (frames[i].timeMs - frames[i - 1].timeMs) / 1000;
+                if (!points[i] || !points[i - 1] || !(dtSec > 0) || (dtSec * 1000) > Math.max(frameMs * 2.5, maxGapMs + frameMs)) {
+                    speeds[i] = NaN;
+                    continue;
+                }
+                const dist = Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+                speeds[i] = (dist * scaleM) / dtSec;
+            }
+
+            const validCount = observed.filter(Boolean).length;
+            return {
+                speeds,
+                observed,
+                validCount,
+                hitRate: frames.length ? validCount / frames.length : 0,
+                sgPasses
+            };
+        }
+
+        function medianOf(arr) {
+            if (!arr.length) return NaN;
+            const s = [...arr].sort((a, b) => a - b);
+            const mid = Math.floor(s.length / 2);
+            return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+        }
+
+        function isPureRaisingPeak(frames, index, minConf = 0.18) {
+            const t = frames[index]?.timeMs;
+            if (!Number.isFinite(t)) return false;
+            const before = [], after = [];
+            for (const sign of [-1, 1]) {
+                for (let i = index + sign; i >= 0 && i < frames.length; i += sign) {
+                    const f = frames[i];
+                    const dt = (f.timeMs - t) * sign;
+                    if (!(dt > 0) || dt > 75) break;
+                    if (dt >= 16 && f.tapePoint && Number(f.tapeConfidence || 0) >= minConf && Number.isFinite(f.tapePoint.y)) {
+                        (sign > 0 ? after : before).push(f.tapePoint.y);
+                    }
+                }
+            }
+            return before.length >= 2 && after.length >= 2 && (medianOf(after) - medianOf(before)) < -0.012;
+        }
+
+        function hasPureObservedDescent(frames, peak, end, searchStart, frameStepMs, minConf = 0.18) {
+            const t = frames[peak]?.timeMs;
+            let top = Infinity, prev = null;
+            const first = Math.max(0, Number(searchStart || 0), peak - Math.ceil(25 / Math.max(1, frameStepMs)));
+            for (let i = first; i <= end; i++) {
+                const f = frames[i], p = f?.tapePoint;
+                if (!Number.isFinite(t) || !Number.isFinite(f?.timeMs) || f.timeMs < t - 25
+                    || !Number.isFinite(p?.y) || Number(f.tapeConfidence || 0) < minConf) {
+                    prev = null; top = Infinity; continue;
+                }
+                if (prev && f.timeMs > prev.timeMs && (f.timeMs - prev.timeMs) <= frameStepMs * 1.75) {
+                    if (i > peak && Math.min(p.y, prev.tapePoint.y) - top >= 0.012) return true;
+                    top = Math.min(top, Math.max(p.y, prev.tapePoint.y));
+                } else {
+                    top = Infinity;
+                }
+                prev = f;
+            }
+            return false;
+        }
+
+        function tapeDescentRatio(frames, center, radius = 2) {
+            const s = clamp(center - radius, 0, frames.length - 1);
+            const e = clamp(center + radius, 0, frames.length - 1);
+            let y0 = NaN, y1 = NaN;
+            for (let i = s; i <= center; i++) {
+                const y = Number(frames[i]?.tapePoint?.y);
+                if (Number.isFinite(y)) { y0 = y; break; }
+            }
+            for (let i = e; i >= center; i--) {
+                const y = Number(frames[i]?.tapePoint?.y);
+                if (Number.isFinite(y)) { y1 = y; break; }
+            }
+            return (Number.isFinite(y0) && Number.isFinite(y1)) ? (y1 - y0) : 0;
+        }
+
+        function resolveStrikeWindowPure(frames, width, height, effectiveFps, peakFrame, speeds, params, bounds = {}) {
+            const fps = Math.max(1, Number(effectiveFps || 60));
+            const peakSpeed = Math.max(0, Number(speeds[peakFrame] || 0));
+            const maxBack = Math.max(12, Math.round(fps * 1.8));
+            const maxForward = Math.max(8, Math.round(fps * 0.75));
+            const baselineStart = Math.max(0, Number(bounds.searchStart || 0), peakFrame - maxBack);
+            const endLimit = Math.min(frames.length - 1, Number(bounds.searchEnd ?? (frames.length - 1)), peakFrame + maxForward);
+
+            const startMs = Math.max(0, Number(params.startMs ?? 12.5));
+            const startRatio = clamp(Number(params.startRatioPercent ?? 3.0) / 100, 0.001, 0.5);
+            const activeFramesNeeded = Math.max(2, 1 + Math.ceil(startMs * fps / 1000 - 0.02));
+            const startThreshold = peakSpeed * startRatio;
+            const endProfile = tapeEndProfile(fps, params.tapeEndMode);
+            const endThreshold = peakSpeed * (endProfile.percent / 100);
+            const minConf = Number(params.minTapeConfidence ?? 0.18);
+
+            const activeRuns = [];
+            let activeStart = null;
+            const activeLimit = Math.min(endLimit, peakFrame + activeFramesNeeded - 1);
+            for (let i = baselineStart; i <= activeLimit; i++) {
+                if (i > peakFrame && activeStart === null) break;
+                if (Number.isFinite(speeds[i]) && speeds[i] >= startThreshold) {
+                    if (activeStart === null) activeStart = i;
+                } else if (activeStart !== null) {
+                    if (i - activeStart >= activeFramesNeeded) activeRuns.push({ start: activeStart, end: i - 1 });
+                    activeStart = null;
+                }
+            }
+            if (activeStart !== null && activeLimit - activeStart + 1 >= activeFramesNeeded) {
+                activeRuns.push({ start: activeStart, end: activeLimit });
+            }
+
+            let startFrame = Math.max(baselineStart, peakFrame - 1);
+            const peakRunIndex = activeRuns.findIndex(r => r.start <= peakFrame && r.end >= peakFrame);
+            const peakRun = activeRuns[peakRunIndex];
+            if (peakRun) {
+                startFrame = peakRun.start;
+                const raisingRun = peakRunIndex > 0 ? activeRuns[peakRunIndex - 1] : null;
+                const maxTopPauseFrames = Math.max(3, Math.round(fps * 0.45));
+                if (params.strikeTimingMode === 'full-motion' && raisingRun
+                    && (peakRun.start - raisingRun.end) <= maxTopPauseFrames
+                    && speeds.slice(raisingRun.end, peakRun.start + 1).every(Number.isFinite)) {
+                    startFrame = raisingRun.start;
+                }
+            }
+
+            let timingIssue = !Number.isFinite(peakSpeed) || peakSpeed <= 0 || !peakRun
+                ? '開始速度の継続を確認できません'
+                : (startFrame === baselineStart || !Number.isFinite(speeds[startFrame - 1]))
+                    ? '開始前の静止・動き始めを確認できません'
+                    : '';
+
+            let endFrame = Math.min(frames.length - 1, peakFrame + 1);
+            let endObserved = false;
+            const point = i => {
+                const f = frames[i], p = f?.tapePoint;
+                return width > 0 && height > 0 && Number.isFinite(p?.x) && Number.isFinite(p?.y)
+                    && Number(f.tapeConfidence || 0) >= minConf
+                    ? [p.x * width, p.y * height]
+                    : null;
+            };
+            const dtLimit = 1.75 * 1000 / fps;
+            const endSearchMs = Number(params.endSearchMs ?? 450);
+
+            for (let i = peakFrame + 1; i <= endLimit; i++) {
+                const dt = frames[i].timeMs - frames[i - 1].timeMs;
+                if (frames[i].timeMs - frames[peakFrame].timeMs > endSearchMs) break;
+                const prev = point(i - 1), curr = point(i);
+                if (!prev || !curr || !(dt > 0 && dt <= dtLimit) || !Number.isFinite(speeds[i])) {
+                    timingIssue ||= '終了付近の先端検出が途切れています';
+                    break;
+                }
+                if (speeds[i] <= endThreshold) {
+                    endFrame = i;
+                    endObserved = true;
+                    break;
+                }
+            }
+            if (!endObserved && !timingIssue) timingIssue = '終了閾値以下の減速収束を確認できません';
+            if (speeds.slice(startFrame, endFrame + 1).some(v => !Number.isFinite(v))) {
+                timingIssue ||= '打突区間内で先端検出が欠損しています';
+            }
+            if (endFrame <= startFrame) endFrame = Math.min(frames.length - 1, startFrame + 1);
+            return { startFrame, peakFrame, endFrame, timingIssue, endProfile };
+        }
+
+        function detectStrikesForMethodPure(frames, width, height, effectiveFps, params) {
+            const series = buildTimingSeriesPure(frames, width, height, effectiveFps, params);
+            const speeds = series.speeds;
+            if (!frames || frames.length < 5) {
+                return { series, strikes: [], rejectedStrikes: [], primaryStrike: null, reason: 'フレーム数不足' };
+            }
+
+            const finiteSpeeds = speeds.filter(v => Number.isFinite(v) && v > 0);
+            if (series.validCount < 5 || !finiteSpeeds.length) {
+                return { series, strikes: [], rejectedStrikes: [], primaryStrike: null, reason: '有効先端検出不足' };
+            }
+
+            const fps = Math.max(1, Number(effectiveFps || 60));
+            const sorted = [...finiteSpeeds].sort((a, b) => a - b);
+            const median = sorted[Math.floor(sorted.length / 2)] || 0;
+            const maxSpeed = sorted[sorted.length - 1] || 0;
+            const peakThreshold = Math.max(0.85, median * 1.45, maxSpeed * 0.28);
+            const minGapFrames = Math.max(4, Math.round(fps * 0.30));
+            const radius = Math.max(2, Math.round(fps / 30));
+            const minConf = Number(params.minTapeConfidence ?? 0.18);
+
+            const candidates = [];
+            for (let i = 2; i < speeds.length - 1; i++) {
+                const cur = speeds[i];
+                if (!Number.isFinite(cur) || cur < peakThreshold) continue;
+                let localMax = true;
+                for (let k = Math.max(1, i - radius); k <= Math.min(speeds.length - 1, i + radius); k++) {
+                    if (Number.isFinite(speeds[k]) && speeds[k] > cur) { localMax = false; break; }
+                }
+                if (!localMax) continue;
+                if (isPureRaisingPeak(frames, i, minConf)) continue;
+
+                const descent = tapeDescentRatio(frames, i, Math.max(2, Math.round(fps * 0.05)));
+                if (descent < 0.004 && cur < maxSpeed * 0.72) continue;
+
+                const prev = candidates[candidates.length - 1];
+                if (prev && (i - prev.peakFrame) < minGapFrames) {
+                    if (cur > prev.peakSpeed) candidates[candidates.length - 1] = { peakFrame: i, peakSpeed: cur };
+                } else {
+                    candidates.push({ peakFrame: i, peakSpeed: cur });
+                }
+            }
+
+            const strikes = [];
+            const rejectedStrikes = [];
+            const frameStepMs = 1000 / fps;
+            const minHitRate = Number(params.minTapeHitRate ?? 0.45);
+
+            candidates.forEach((cand, idx) => {
+                const prevCand = candidates[idx - 1];
+                const nextCand = candidates[idx + 1];
+                const searchStart = prevCand ? prevCand.peakFrame + 1 : 0;
+                const searchEnd = nextCand ? nextCand.peakFrame - 1 : frames.length - 1;
+                const win = resolveStrikeWindowPure(frames, width, height, fps, cand.peakFrame, speeds, params, { searchStart, searchEnd });
+
+                const startT = frames[win.startFrame]?.timeMs ?? 0;
+                const endT = frames[win.endFrame]?.timeMs ?? startT;
+                const durationMs = Math.max(0, Math.round((endT - startT) * 10) / 10);
+                const slice = frames.slice(win.startFrame, win.endFrame + 1);
+                const hitCount = slice.filter(f => f.tapePoint && Number(f.tapeConfidence || 0) >= minConf).length;
+                const localHitRate = slice.length ? hitCount / slice.length : 0;
+                const hasDescent = hasPureObservedDescent(frames, win.peakFrame, win.endFrame, searchStart, frameStepMs, minConf);
+
+                const reasons = [];
+                if (durationMs < 55) reasons.push('区間短すぎ');
+                if (durationMs > 2200) reasons.push('区間長すぎ');
+                if (localHitRate < minHitRate) reasons.push(`区間検出率不足(${Math.round(localHitRate * 100)}%)`);
+                if (!hasDescent) reasons.push('振り下ろし下降不足');
+                if (win.timingIssue) reasons.push(win.timingIssue);
+
+                const item = {
+                    startFrame: win.startFrame,
+                    peakFrame: win.peakFrame,
+                    endFrame: win.endFrame,
+                    durationMs,
+                    peakSpeed: cand.peakSpeed,
+                    hitRate: localHitRate,
+                    rejected: reasons.length > 0,
+                    validationReason: reasons.length ? reasons.join(' / ') : 'OK'
+                };
+                if (!item.rejected) strikes.push(item);
+                else rejectedStrikes.push(item);
+            });
+
+            const primaryStrike = strikes[0] || rejectedStrikes[0] || null;
+            return {
+                series,
+                strikes,
+                rejectedStrikes,
+                primaryStrike,
+                endProfile: tapeEndProfile(fps, params.tapeEndMode),
+                reason: strikes.length ? 'OK' : (rejectedStrikes[0]?.validationReason || '有効な打突ピーク未検出')
+            };
+        }
+
+        // ===== 6. 同一フレーム列に対する3方式一括比較エンジン =====
+        function computeAccuracyAgainstBaseline(methodFrames, baseFrames, width, height) {
+            const diag = Math.max(1, Math.hypot(width, height));
+            const tolPx = Math.max(12, Math.max(width, height) * 0.05); // 画面長辺の5%以内を「真の竹刀先端一致」と定義
+            let baseValid = 0;
+            let bothValid = 0;
+            let nearMatchCount = 0;
+            let distSumPx = 0;
+
+            for (let i = 0; i < baseFrames.length; i++) {
+                const bp = baseFrames[i]?.tapePoint;
+                if (!bp) continue;
+                baseValid++;
+                const mp = methodFrames[i]?.tapePoint;
+                if (!mp) continue;
+                bothValid++;
+                const dPx = Math.hypot((mp.x - bp.x) * width, (mp.y - bp.y) * height);
+                distSumPx += dPx;
+                if (dPx <= tolPx) nearMatchCount++;
+            }
+
+            return {
+                baseValid,
+                bothValid,
+                nearMatchRate: baseValid > 0 ? nearMatchCount / baseValid : 0, // テープ検出コマのうち先端5%圏内に捉えた割合
+                meanErrorPx: bothValid > 0 ? distSumPx / bothValid : NaN,
+                meanErrorDiagPct: bothValid > 0 ? ((distSumPx / bothValid) / diag) * 100 : NaN,
+                tolerancePx: tolPx
+            };
+        }
+
+        function runThreeMethodComparisonPure(rgbaFrames, timeMsList, width, height, effectiveFps, userParams = {}) {
+            const params = { ...DEFAULT_MARKERLESS_PARAMS, ...userParams };
+            const n = rgbaFrames.length;
+            const grays = rgbaFrames.map(rgba => rgbaToSmoothedGray(rgba, width, height, true));
+            const diffStep = clamp(Math.round(Number(params.diffStepFrames ?? 1)), 1, 8);
+
+            const hsvFrames = [];
+            const diffFrames = [];
+            const houghFrames = [];
+
+            let prevHsv = null;
+            let prevDiff = null;
+            let prevHough = null;
+
+            for (let i = 0; i < n; i++) {
+                const timeMs = Number(timeMsList[i] ?? (i * 1000 / Math.max(1, effectiveFps)));
+                const prevGray = i >= diffStep ? grays[i - diffStep] : null;
+
+                const dHsv = detectHsvTapeTip(rgbaFrames[i], width, height, params, prevHsv, timeMs, false);
+                if (dHsv.hit) prevHsv = dHsv.hit;
+                hsvFrames.push({
+                    frameIndex: i,
+                    timeMs,
+                    tapePoint: dHsv.hit ? { x: dHsv.hit.nx, y: dHsv.hit.ny, source: 'hsv_tape' } : null,
+                    tapeConfidence: dHsv.hit ? dHsv.hit.quality : 0,
+                    pixelCount: dHsv.hit ? dHsv.hit.count : 0,
+                    matchedPixels: dHsv.matchedPixelTotal
+                });
+
+                const dDiff = detectFrameDiffTip(grays[i], prevGray, width, height, params, prevDiff, timeMs, false);
+                if (dDiff.hit) prevDiff = dDiff.hit;
+                diffFrames.push({
+                    frameIndex: i,
+                    timeMs,
+                    tapePoint: dDiff.hit ? { x: dDiff.hit.nx, y: dDiff.hit.ny, source: 'frame_diff' } : null,
+                    tapeConfidence: dDiff.hit ? dDiff.hit.quality : 0,
+                    pixelCount: dDiff.hit ? dDiff.hit.count : 0,
+                    matchedPixels: dDiff.matchedPixelTotal,
+                    box: dDiff.hit ? [dDiff.hit.x0, dDiff.hit.y0, dDiff.hit.x1, dDiff.hit.y1] : null
+                });
+
+                const dHough = detectEdgeHoughTip(grays[i], prevGray, width, height, params, prevHough, timeMs, false);
+                if (dHough.hit) prevHough = dHough.hit;
+                houghFrames.push({
+                    frameIndex: i,
+                    timeMs,
+                    tapePoint: dHough.hit ? { x: dHough.hit.nx, y: dHough.hit.ny, source: 'edge_hough' } : null,
+                    tapeConfidence: dHough.hit ? dHough.hit.quality : 0,
+                    pixelCount: dHough.hit ? dHough.hit.count : 0,
+                    matchedPixels: dHough.matchedPixelTotal,
+                    lineSegments: dHough.lineSegments
+                });
+            }
+
+            const hsvResult = detectStrikesForMethodPure(hsvFrames, width, height, effectiveFps, params);
+            const diffResult = detectStrikesForMethodPure(diffFrames, width, height, effectiveFps, params);
+            const houghResult = detectStrikesForMethodPure(houghFrames, width, height, effectiveFps, params);
+
+            const hsvAcc = computeAccuracyAgainstBaseline(hsvFrames, hsvFrames, width, height);
+            const diffAcc = computeAccuracyAgainstBaseline(diffFrames, hsvFrames, width, height);
+            const houghAcc = computeAccuracyAgainstBaseline(houghFrames, hsvFrames, width, height);
+
+            return {
+                width,
+                height,
+                effectiveFps,
+                params,
+                grays,
+                methods: {
+                    hsv_tape: { frames: hsvFrames, result: hsvResult, accuracy: hsvAcc },
+                    frame_diff: { frames: diffFrames, result: diffResult, accuracy: diffAcc },
+                    edge_hough: { frames: houghFrames, result: houghResult, accuracy: houghAcc }
+                }
+            };
+        }
+
+        // 単体テスト用に公開
+        global.KendoMarkerlessComparisonCore = Object.freeze({
+            DEFAULT_MARKERLESS_PARAMS,
+            rgbaToSmoothedGray,
+            hsvFromRgb,
+            detectHsvTapeTip,
+            detectFrameDiffTip,
+            detectEdgeHoughTip,
+            tapeEndProfile,
+            buildTimingSeriesPure,
+            detectStrikesForMethodPure,
+            computeAccuracyAgainstBaseline,
+            runThreeMethodComparisonPure
+        });
+
+        if (!global.document) return;
+
+        // ===== UI状態・インタラクション =====
+        const Runtime = global.KendoVideoEditorRuntime;
+        const exactRenderer = Runtime ? new Runtime.ExactFrameRenderer({ maxCache: 16 }) : null;
+        const $ = id => document.getElementById(id);
+
+        const State = {
+            file: null,
+            videoUrl: null,
+            webCodecs: null,
+            mp4BoxPromise: null,
+            scanWidth: 0,
+            scanHeight: 0,
+            displayWidth: 0,
+            displayHeight: 0,
+            nativeFps: 60,
+            effectiveFps: 60,
+            slowFactor: 1,
+            rawTimeMsList: [],
+            ptsUsList: [],
+            cachedRgbaFrames: [],
+            comparison: null,
+            inspectMethod: 'hsv_tape', // 'hsv_tape' | 'frame_diff' | 'edge_hough'
+            viewMode: 'compare-all',   // 'compare-all' | 'diff-mask' | 'edge-mask' | 'hsv-mask'
+            currentFrame: 0,
+            playing: false,
+            playTimer: null,
+            logs: [],
+            busy: false,
+            drawToken: 0
+        };
+
+        function readParamsFromUi() {
+            return {
+                diffThreshold: Number($('diffThresholdSlider').value),
+                diffStepFrames: Number($('diffStepSlider').value),
+                diffMinPixels: Number($('diffMinPixelsSlider').value),
+                diffTipMode: $('diffTipModeSelect').value,
+                edgeThreshold: Number($('edgeThresholdSlider').value),
+                houghMinVotes: Number($('houghVotesSlider').value),
+                excludeAxisLines: $('excludeAxisLinesToggle').checked,
+                edgeMotionGate: $('edgeMotionGateToggle').checked,
+                tapeHueTolerance: Number($('tapeHueTolSlider').value),
+                tapeSaturationMin: Number($('tapeSatMinSlider').value),
+                tapeValueMin: Number($('tapeValMinSlider').value),
+                strikeTimingMode: $('strikeTimingModeSelect').value,
+                tapeEndMode: $('endModeSelect').value
+            };
+        }
+
+        function readSlowFactor() {
+            const mode = $('slowFactorSelect').value;
+            $('customSlowRow').classList.toggle('hidden', mode !== 'custom');
+            if (mode !== 'custom') return clamp(Number(mode || 1), 1, 16);
+            const cap = Math.max(1, Number($('captureFpsInput').value || 240));
+            const play = Math.max(1, Number($('playbackFpsInput').value || 30));
+            return clamp(cap / play, 1, 32);
+        }
+
+        function setBadge(id, text, modified) {
+            const el = $(id);
+            if (!el) return;
+            el.textContent = text;
+            el.classList.toggle('is-modified', !!modified);
+        }
+
+        function updateParamBadges() {
+            const p = readParamsFromUi();
+            const d = DEFAULT_MARKERLESS_PARAMS;
+            setBadge('diffThresholdVal', String(p.diffThreshold), p.diffThreshold !== d.diffThreshold);
+            setBadge('diffStepVal', `${p.diffStepFrames}コマ`, p.diffStepFrames !== d.diffStepFrames);
+            setBadge('diffMinPixelsVal', `${p.diffMinPixels} px`, p.diffMinPixels !== d.diffMinPixels);
+            setBadge('edgeThresholdVal', String(p.edgeThreshold), p.edgeThreshold !== d.edgeThreshold);
+            setBadge('houghVotesVal', String(p.houghMinVotes), p.houghMinVotes !== d.houghMinVotes);
+            setBadge('tapeHueTolVal', `${p.tapeHueTolerance}°`, p.tapeHueTolerance !== d.tapeHueTolerance);
+            setBadge('tapeSatMinVal', `${Math.round(p.tapeSaturationMin * 100)}%`, Math.abs(p.tapeSaturationMin - d.tapeSaturationMin) > 0.005);
+            setBadge('tapeValMinVal', `${Math.round(p.tapeValueMin * 100)}%`, Math.abs(p.tapeValueMin - d.tapeValueMin) > 0.005);
+        }
+
+        function resetParamsToDefaults() {
+            const d = DEFAULT_MARKERLESS_PARAMS;
+            $('diffThresholdSlider').value = String(d.diffThreshold);
+            $('diffStepSlider').value = String(d.diffStepFrames);
+            $('diffMinPixelsSlider').value = String(d.diffMinPixels);
+            $('diffTipModeSelect').value = d.diffTipMode;
+            $('edgeThresholdSlider').value = String(d.edgeThreshold);
+            $('houghVotesSlider').value = String(d.houghMinVotes);
+            $('excludeAxisLinesToggle').checked = d.excludeAxisLines;
+            $('edgeMotionGateToggle').checked = d.edgeMotionGate;
+            $('tapeHueTolSlider').value = String(d.tapeHueTolerance);
+            $('tapeSatMinSlider').value = String(d.tapeSaturationMin);
+            $('tapeValMinSlider').value = String(d.tapeValueMin);
+            $('strikeTimingModeSelect').value = d.strikeTimingMode;
+            $('endModeSelect').value = d.tapeEndMode;
+            updateParamBadges();
+            if (State.cachedRgbaFrames.length) rerunFromCache(false);
+        }
+
+        // ===== WebCodecs / MP4Box 復号 =====
+        async function loadMp4Box() {
+            if (!window.VideoDecoder || !window.EncodedVideoChunk) throw new Error('WebCodecs非対応');
+            if (!State.mp4BoxPromise) {
+                State.mp4BoxPromise = import('./vendor/mp4box/mp4box.all.mjs').catch(err => {
+                    State.mp4BoxPromise = null;
+                    throw err;
+                });
+            }
+            return State.mp4BoxPromise;
+        }
+
+        function parseMp4Quietly(mp4File, buffer) {
+            const orig = console.error;
+            console.error = (...args) => {
+                const msg = args.map(String).join(' ');
+                if (msg.includes('[BoxParser]') && msg.includes('Invalid box type') && msg.includes('\u0000')) return;
+                orig.apply(console, args);
+            };
+            try {
+                mp4File.appendBuffer(buffer);
+                mp4File.flush();
+            } finally {
+                console.error = orig;
+            }
+        }
+
+        function mp4DecoderDescription(MP4Box, mp4File, trackId) {
+            const trackBox = mp4File.getTrackById?.(trackId);
+            const entry = trackBox?.mdia?.minf?.stbl?.stsd?.entries?.[0];
+            const configBox = entry?.avcC || entry?.hvcC || entry?.vpcC || entry?.av1C;
+            if (!configBox || !MP4Box.DataStream) return undefined;
+            const stream = new MP4Box.DataStream(undefined, 0, MP4Box.DataStream.BIG_ENDIAN);
+            configBox.write(stream);
+            const bytes = new Uint8Array(stream.buffer);
+            return bytes.byteLength > 8 ? bytes.slice(8) : undefined;
+        }
+
+        function mp4TrackRotation(track) {
+            const m = track?.matrix;
+            if (!m) return 0;
+            const a = Number(m[0] || 0) / 65536, b = Number(m[1] || 0) / 65536;
+            const c = Number(m[3] || 0) / 65536, d = Number(m[4] || 0) / 65536;
+            const near = (v, t) => Math.abs(v - t) < 0.02;
+            if (near(a, 0) && near(d, 0) && b > 0.98 && c < -0.98) return 90;
+            if (near(a, 0) && near(d, 0) && b < -0.98 && c > 0.98) return 270;
+            if (a < -0.98 && d < -0.98) return 180;
+            return 0;
+        }
+
+        function drawRotatedFrame(ctx, source, w, h, rotation) {
+            const rot = ((Math.round(Number(rotation || 0)) % 360) + 360) % 360;
+            ctx.save();
+            if (rot === 90) { ctx.translate(w, 0); ctx.rotate(Math.PI / 2); ctx.drawImage(source, 0, 0, h, w); }
+            else if (rot === 270) { ctx.translate(0, h); ctx.rotate(-Math.PI / 2); ctx.drawImage(source, 0, 0, h, w); }
+            else if (rot === 180) { ctx.translate(w, h); ctx.rotate(Math.PI); ctx.drawImage(source, 0, 0, w, h); }
+            else { ctx.drawImage(source, 0, 0, w, h); }
+            ctx.restore();
+        }
+
+        async function prepareWebCodecsContext(file) {
+            const MP4Box = await loadMp4Box();
+            const buf = await file.arrayBuffer();
+            buf.fileStart = 0;
+            return new Promise((resolve, reject) => {
+                const mp4File = MP4Box.createFile();
+                let track = null;
+                let samples = [];
+                let settled = false;
+                const timer = setTimeout(() => fail(new Error('MP4解析タイムアウト')), 30000);
+                const fail = err => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    try { mp4File.stop(); } catch (_) {}
+                    reject(err);
+                };
+                const finish = async () => {
+                    if (settled || !track || !samples.length) return;
+                    if (track.nb_samples && samples.length < track.nb_samples) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    try { mp4File.stop(); } catch (_) {}
+                    try {
+                        const description = mp4DecoderDescription(MP4Box, mp4File, track.id);
+                        const decoderConfig = {
+                            codec: track.codec,
+                            codedWidth: Number(track.video?.width || track.track_width || 0),
+                            codedHeight: Number(track.video?.height || track.track_height || 0),
+                            hardwareAcceleration: 'prefer-hardware'
+                        };
+                        if (description?.byteLength) decoderConfig.description = description;
+                        const sup = await VideoDecoder.isConfigSupported(decoderConfig);
+                        if (!sup?.supported) throw new Error(`Codec非対応: ${track.codec}`);
+                        const mapped = samples.map((s, decodeIndex) => {
+                            const ts = Math.max(1, Number(s?.timescale || 1));
+                            return {
+                                sample: s,
+                                decodeIndex,
+                                timestampUs: Math.round(Number(s?.cts || 0) * 1e6 / ts),
+                                durationUs: Math.max(1, Math.round(Number(s?.duration || 0) * 1e6 / ts)),
+                                isRap: !!(s.is_rap ?? s.is_sync)
+                            };
+                        });
+                        const presentation = [...mapped].sort((a, b) => a.timestampUs - b.timestampUs || a.decodeIndex - b.decodeIndex);
+                        const firstUs = presentation[0].timestampUs;
+                        const lastUs = presentation[presentation.length - 1].timestampUs;
+                        const durSec = Math.max(0.001, (lastUs - firstUs + presentation[presentation.length - 1].durationUs) / 1e6);
+                        const nativeFps = presentation.length / durSec;
+                        const rotation = mp4TrackRotation(track);
+                        const displayWidth = (rotation === 90 || rotation === 270) ? decoderConfig.codedHeight : decoderConfig.codedWidth;
+                        const displayHeight = (rotation === 90 || rotation === 270) ? decoderConfig.codedWidth : decoderConfig.codedHeight;
+                        resolve({
+                            samples: mapped,
+                            presentation,
+                            firstTimestampUs: firstUs,
+                            decoderConfig: sup.config || decoderConfig,
+                            nativeFps,
+                            displayWidth,
+                            displayHeight,
+                            rotation
+                        });
+                    } catch (err) {
+                        reject(err);
+                    }
+                };
+                mp4File.onError = fail;
+                mp4File.onReady = info => {
+                    track = info?.videoTracks?.[0] || null;
+                    if (!track) { fail(new Error('映像トラックなし')); return; }
+                    mp4File.setExtractionOptions(track.id, null, { nbSamples: Math.max(2048, Number(track.nb_samples || 0) || 2048) });
+                    mp4File.start();
+                };
+                mp4File.onSamples = (_id, _user, chunk) => {
+                    if (chunk?.length) samples.push(...chunk);
+                    finish();
+                };
+                parseMp4Quietly(mp4File, buf);
+                setTimeout(finish, 120);
+            });
+        }
+
+        // ===== 動画ファイル選択 =====
+        async function loadVideoFile(file) {
+            if (!file) return;
+            stopPlayback();
+            State.file = file;
+            State.webCodecs = null;
+            State.cachedRgbaFrames = [];
+            State.rawTimeMsList = [];
+            State.ptsUsList = [];
+            State.comparison = null;
+            if (exactRenderer) exactRenderer.clear();
+            if (State.videoUrl) URL.revokeObjectURL(State.videoUrl);
+            State.videoUrl = URL.createObjectURL(file);
+
+            const video = $('sourceVideo');
+            video.src = State.videoUrl;
+            video.muted = true;
+            video.playsInline = true;
+            $('videoMetaStatus').textContent = `読込中: ${file.name}...`;
+
+            video.onloadedmetadata = async () => {
+                State.displayWidth = video.videoWidth || 640;
+                State.displayHeight = video.videoHeight || 360;
+                const dur = Number(video.duration || 0);
+                $('runThreeCompareBtn').disabled = false;
+                $('previewEmpty').classList.add('hidden');
+                $('decodeModeBadge').textContent = '動画準備完了';
+                $('decodeModeBadge').className = 'text-[11px] px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold whitespace-nowrap shrink-0';
+                $('videoMetaStatus').textContent = `${file.name} (${State.displayWidth}×${State.displayHeight} / ${dur.toFixed(2)}秒)`;
+                try {
+                    if (Runtime) await Runtime.seekVideoTo(video, Math.min(0.05, dur * 0.1));
+                    const canvas = $('previewCanvas');
+                    const scale = Math.min(1, 560 / Math.max(1, State.displayWidth, State.displayHeight));
+                    canvas.width = Math.max(1, Math.round(State.displayWidth * scale));
+                    canvas.height = Math.max(1, Math.round(State.displayHeight * scale));
+                    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+                } catch (_) {}
+            };
+            video.onerror = () => {
+                $('videoMetaStatus').textContent = '動画を読み込めませんでした。別の mp4 / mov を選択してください。';
+            };
+        }
+
+        // ===== 動画を復号し3方式を一括実行 =====
+        async function runFullDecodeAndCompare() {
+            if (!State.file || State.busy) return;
+            stopPlayback();
+            State.busy = true;
+            $('runThreeCompareBtn').disabled = true;
+            $('rerunCachedBtn').disabled = true;
+            $('progressRow').classList.remove('hidden');
+            $('progressRow').classList.add('flex');
+            const setProg = (pct, label) => {
+                $('analysisProgress').value = clamp(Math.round(pct), 0, 100);
+                $('analysisProgressText').textContent = `${clamp(Math.round(pct), 0, 100)}%`;
+                if (label) $('frameRenderBadge').textContent = label;
+            };
+            setProg(3, 'フレーム復号中...');
+
+            const maxSide = 540;
+            const MAX_FRAMES = 320;
+
+            try {
+                let decodedOk = false;
+                try {
+                    const wc = await prepareWebCodecsContext(State.file);
+                    State.webCodecs = wc;
+                    if (exactRenderer) exactRenderer.setContext(wc);
+                    const scale = Math.min(1, maxSide / Math.max(1, wc.displayWidth, wc.displayHeight));
+                    const sw = Math.max(1, Math.round(wc.displayWidth * scale));
+                    const sh = Math.max(1, Math.round(wc.displayHeight * scale));
+                    State.scanWidth = sw;
+                    State.scanHeight = sh;
+                    State.nativeFps = wc.nativeFps;
+
+                    const off = document.createElement('canvas');
+                    off.width = sw; off.height = sh;
+                    const offCtx = off.getContext('2d', { willReadFrequently: true });
+
+                    const stride = Math.max(1, Math.ceil(wc.presentation.length / MAX_FRAMES));
+                    if (stride > 1) State.nativeFps = wc.nativeFps / stride;
+
+                    const rawDecoded = [];
+                    let decodeErr = null;
+                    let outIdx = 0;
+
+                    const decoder = new VideoDecoder({
+                        output: vf => {
+                            try {
+                                if (outIdx % stride === 0) {
+                                    const rawTimeMs = (Number(vf.timestamp || 0) - wc.firstTimestampUs) / 1000;
+                                    drawRotatedFrame(offCtx, vf, sw, sh, wc.rotation);
+                                    const img = offCtx.getImageData(0, 0, sw, sh);
+                                    rawDecoded.push({
+                                        ptsUs: Number(vf.timestamp || 0),
+                                        rawTimeMs,
+                                        rgba: new Uint8ClampedArray(img.data)
+                                    });
+                                }
+                                outIdx++;
+                                if (outIdx % 12 === 0 || outIdx === wc.presentation.length) {
+                                    setProg((outIdx / wc.presentation.length) * 80, `WebCodecs復号 ${outIdx}/${wc.presentation.length}`);
+                                }
+                            } catch (e) {
+                                decodeErr = e;
+                            } finally {
+                                vf.close();
+                            }
+                        },
+                        error: e => { decodeErr = e; }
+                    });
+
+                    decoder.configure(wc.decoderConfig);
+                    for (let i = 0; i < wc.samples.length; i++) {
+                        if (decodeErr) break;
+                        const item = wc.samples[i];
+                        decoder.decode(new EncodedVideoChunk({
+                            type: item.isRap ? 'key' : 'delta',
+                            timestamp: item.timestampUs,
+                            duration: item.durationUs,
+                            data: item.sample.data
+                        }));
+                        if (decoder.decodeQueueSize > 24) await new Promise(r => setTimeout(r, 0));
+                    }
+                    await decoder.flush();
+                    try { decoder.close(); } catch (_) {}
+                    if (decodeErr || !rawDecoded.length) throw (decodeErr || new Error('復号0件'));
+
+                    rawDecoded.sort((a, b) => a.rawTimeMs - b.rawTimeMs);
+                    State.cachedRgbaFrames = rawDecoded.map(d => d.rgba);
+                    State.rawTimeMsList = rawDecoded.map(d => d.rawTimeMs);
+                    State.ptsUsList = rawDecoded.map(d => d.ptsUs);
+                    decodedOk = true;
+                    $('decodeModeBadge').textContent = `WebCodecs正確PTS (${rawDecoded.length}コマ)`;
+                    $('decodeModeBadge').className = 'text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold whitespace-nowrap shrink-0';
+                } catch (wcErr) {
+                    console.warn('WebCodecs復号フォールバック (<video> seek):', wcErr);
+                }
+
+                if (!decodedOk) {
+                    const video = $('sourceVideo');
+                    const reqFps = clamp(Number($('analysisFpsSelect').value || 60), 15, 240);
+                    const dur = Math.min(16, Math.max(0.05, Number(video.duration || 0)));
+                    const targetFps = Math.min(reqFps, MAX_FRAMES / dur);
+                    const totalFrames = Math.max(5, Math.min(MAX_FRAMES, Math.floor(dur * targetFps)));
+                    const scale = Math.min(1, maxSide / Math.max(1, video.videoWidth || 640, video.videoHeight || 360));
+                    const sw = Math.max(1, Math.round((video.videoWidth || 640) * scale));
+                    const sh = Math.max(1, Math.round((video.videoHeight || 360) * scale));
+                    State.scanWidth = sw;
+                    State.scanHeight = sh;
+                    State.nativeFps = targetFps;
+
+                    const off = document.createElement('canvas');
+                    off.width = sw; off.height = sh;
+                    const offCtx = off.getContext('2d', { willReadFrequently: true });
+                    const rgbas = [];
+                    const rawTimes = [];
+
+                    for (let i = 0; i < totalFrames; i++) {
+                        const sec = Math.min(dur - 0.0005, i / targetFps);
+                        await Runtime.seekVideoTo(video, sec);
+                        offCtx.drawImage(video, 0, 0, sw, sh);
+                        rgbas.push(new Uint8ClampedArray(offCtx.getImageData(0, 0, sw, sh).data));
+                        rawTimes.push(sec * 1000);
+                        if (i % 6 === 0 || i === totalFrames - 1) {
+                            setProg(((i + 1) / totalFrames) * 82, `シーク走査 ${i + 1}/${totalFrames}`);
+                            await new Promise(r => setTimeout(r, 0));
+                        }
+                    }
+                    State.cachedRgbaFrames = rgbas;
+                    State.rawTimeMsList = rawTimes;
+                    State.ptsUsList = new Array(totalFrames).fill(null);
+                    $('decodeModeBadge').textContent = `Videoシーク (${totalFrames}コマ)`;
+                    $('decodeModeBadge').className = 'text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold whitespace-nowrap shrink-0';
+                }
+
+                setProg(90, '3方式の画像処理を同時実行中...');
+                await new Promise(r => setTimeout(r, 0));
+                rerunFromCache(true);
+                setProg(100, '3方式比較完了');
+            } finally {
+                State.busy = false;
+                $('runThreeCompareBtn').disabled = !State.file;
+                $('rerunCachedBtn').disabled = !State.cachedRgbaFrames.length;
+                $('logThreeToTableBtn').disabled = !State.cachedRgbaFrames.length;
+                $('exportAllFramesCsvBtn').disabled = !State.cachedRgbaFrames.length;
+                setTimeout(() => {
+                    $('progressRow').classList.add('hidden');
+                    $('progressRow').classList.remove('flex');
+                }, 450);
+            }
+        }
+
+        function rerunFromCache(autoLog = false) {
+            if (!State.cachedRgbaFrames.length) return;
+            const params = readParamsFromUi();
+            State.slowFactor = readSlowFactor();
+            State.effectiveFps = State.nativeFps * State.slowFactor;
+            const timeMsList = State.rawTimeMsList.map(t => t / State.slowFactor);
+
+            State.comparison = runThreeMethodComparisonPure(
+                State.cachedRgbaFrames,
+                timeMsList,
+                State.scanWidth,
+                State.scanHeight,
+                State.effectiveFps,
+                params
+            );
+
+            // HSVで有効打突が見つかればその最高速フレーム近くを初期表示にして違いが一目で分かるようにする
+            const hsvStrike = State.comparison.methods.hsv_tape.result.primaryStrike;
+            if (autoLog) {
+                State.currentFrame = hsvStrike ? hsvStrike.peakFrame : Math.floor(State.cachedRgbaFrames.length / 2);
+                appendThreeMethodsToComparisonLog();
+            }
+
+            enableTransportControls(true);
+            updateAllComparisonReadouts();
+        }
+
+        function enableTransportControls(enabled) {
+            document.querySelectorAll('[data-step]').forEach(b => { b.disabled = !enabled; });
+            ['playToggleBtn', 'frameSlider', 'jumpStartBtn', 'jumpPeakBtn', 'jumpEndBtn'].forEach(id => {
+                if ($(id)) $(id).disabled = !enabled;
+            });
+            if ($('frameSlider')) {
+                $('frameSlider').min = '0';
+                $('frameSlider').max = String(Math.max(0, State.cachedRgbaFrames.length - 1));
+            }
+        }
+
+        const METHOD_META = {
+            hsv_tape: {
+                name: '③ HSV色テープ抽出（卒研本採用）',
+                shortName: '③ HSV色テープ',
+                activeClass: 'active-hsv',
+                badgeClass: 'ml-2 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-sans font-bold'
+            },
+            frame_diff: {
+                name: '① フレーム間差分（動体先端）',
+                shortName: '① フレーム間差分',
+                activeClass: 'active-diff',
+                badgeClass: 'ml-2 px-2 py-0.5 rounded bg-orange-100 text-orange-800 font-sans font-bold'
+            },
+            edge_hough: {
+                name: '② Cannyエッジ＋Hough直線',
+                shortName: '② エッジ＋Hough直線',
+                activeClass: 'active-hough',
+                badgeClass: 'ml-2 px-2 py-0.5 rounded bg-violet-100 text-violet-800 font-sans font-bold'
+            }
+        };
+
+        function updateAllComparisonReadouts() {
+            if (!State.comparison) return;
+            const comp = State.comparison;
+            const ep = tapeEndProfile(comp.effectiveFps, comp.params.tapeEndMode);
+
+            $('commonRuleSummary').textContent =
+                `共通打突判定ルール: 開始＝最高速度の${comp.params.startRatioPercent.toFixed(1)}%以上が${comp.params.startMs}ms継続（${comp.params.strikeTimingMode === 'full-motion' ? '全動作' : '振り下ろし'}） ／ ` +
+                `終了＝${ep.percent}%以下（実効 ${comp.effectiveFps.toFixed(1)} fps） ／ 先端一致判定半径＝${comp.methods.hsv_tape.accuracy.tolerancePx.toFixed(1)} px（画面長辺5%）`;
+
+            // 3枚のサマリーカード更新
+            ['hsv_tape', 'frame_diff', 'edge_hough'].forEach(key => {
+                const m = comp.methods[key];
+                const ps = m.result.primaryStrike;
+                const validStrike = m.result.strikes[0] || null;
+                const hitPct = Math.round(m.result.series.hitRate * 100);
+                const nearPct = Math.round(m.accuracy.nearMatchRate * 100);
+
+                $(`cardDuration-${key}`).textContent = ps ? `${ps.durationMs.toFixed(1)} ms` : '未検出';
+                if (validStrike) {
+                    $(`cardVerdict-${key}`).textContent = `自動判定OK (#${validStrike.startFrame}→#${validStrike.peakFrame}→#${validStrike.endFrame})`;
+                    $(`cardVerdict-${key}`).className = 'text-[11px] font-bold text-emerald-700 mb-2 truncate';
+                } else if (ps) {
+                    $(`cardVerdict-${key}`).textContent = `要確認: ${ps.validationReason}`;
+                    $(`cardVerdict-${key}`).className = 'text-[11px] font-bold text-amber-700 mb-2 truncate';
+                } else {
+                    $(`cardVerdict-${key}`).textContent = `判定不可: ${m.result.reason}`;
+                    $(`cardVerdict-${key}`).className = 'text-[11px] font-bold text-rose-700 mb-2 truncate';
+                }
+
+                if (key === 'hsv_tape') {
+                    $('cardHit-hsv_tape').textContent = `${hitPct}% (${m.result.series.validCount}/${State.cachedRgbaFrames.length})`;
+                    $('cardFrames-hsv_tape').textContent = ps ? `#${ps.startFrame}→#${ps.peakFrame}→#${ps.endFrame}` : '#-→#-→#-';
+                } else {
+                    $(`cardHit-${key}`).textContent = `${hitPct}% / 一致 ${nearPct}%`;
+                    $(`cardErr-${key}`).textContent = Number.isFinite(m.accuracy.meanErrorPx)
+                        ? `${m.accuracy.meanErrorPx.toFixed(1)} px (${m.accuracy.meanErrorDiagPct.toFixed(1)}%)`
+                        : '比較不可';
+                }
+            });
+
+            // 方式カードのアクティブ枠切替
+            document.querySelectorAll('[data-inspect-method]').forEach(card => {
+                const k = card.dataset.inspectMethod;
+                card.classList.remove('active-hsv', 'active-diff', 'active-hough');
+                if (k === State.inspectMethod) card.classList.add(METHOD_META[k].activeClass);
+            });
+
+            const meta = METHOD_META[State.inspectMethod];
+            $('inspectingMethodBadge').textContent = `表示区間: ${meta.shortName}`;
+            $('inspectingMethodBadge').className = meta.badgeClass;
+
+            // 自動考察テキスト生成（論文考察にそのまま使える画像処理的分析）
+            const hsvM = comp.methods.hsv_tape;
+            const diffM = comp.methods.frame_diff;
+            const houghM = comp.methods.edge_hough;
+            const insights = [];
+            insights.push(`<strong>【自動比較サマリー】</strong> 基準の<strong>③ HSV色テープ</strong>は全コマ検出率 <strong>${Math.round(hsvM.result.series.hitRate * 100)}%</strong>。`);
+            insights.push(
+                `<strong>① フレーム間差分</strong>は動体検出率 ${Math.round(diffM.result.series.hitRate * 100)}% ですが、構え静止・振りかぶり頂点・打突収束時に輝度差分が消えるほか、身体・道着の動体と競合して真の竹刀先端との一致率は <strong>${Math.round(diffM.accuracy.nearMatchRate * 100)}%</strong>（平均誤差 ${Number.isFinite(diffM.accuracy.meanErrorPx) ? diffM.accuracy.meanErrorPx.toFixed(1) + ' px' : '---'}）に留まります。`
+            );
+            insights.push(
+                `<strong>② エッジ＋Hough直線</strong>は直線検出率 ${Math.round(houghM.result.series.hitRate * 100)}% に対し、体育館の壁桟・手すり・床ライン等の強い直線エッジやスイング最速時のモーションブラーの影響で、竹刀先端一致率は <strong>${Math.round(houghM.accuracy.nearMatchRate * 100)}%</strong>（平均誤差 ${Number.isFinite(houghM.accuracy.meanErrorPx) ? houghM.accuracy.meanErrorPx.toFixed(1) + ' px' : '---'}）となっています。`
+            );
+            const box = $('diagnosticInsightBox');
+            box.innerHTML = insights.join(' ');
+            box.classList.remove('hidden');
+
+            // 選択中方式のタイムライン区間バー更新
+            const activeStrike = comp.methods[State.inspectMethod].result.primaryStrike;
+            const maxIdx = Math.max(1, State.cachedRgbaFrames.length - 1);
+            if (activeStrike) {
+                const sPct = clamp((activeStrike.startFrame / maxIdx) * 100, 0, 100);
+                const ePct = clamp((activeStrike.endFrame / maxIdx) * 100, sPct, 100);
+                const pPct = clamp((activeStrike.peakFrame / maxIdx) * 100, 0, 100);
+                $('timelineSelectedBar').style.left = `${sPct}%`;
+                $('timelineSelectedBar').style.width = `${Math.max(0.6, ePct - sPct)}%`;
+                $('timelinePeakTick').style.left = `${pPct}%`;
+                $('jumpStartNum').textContent = `#${activeStrike.startFrame}`;
+                $('jumpPeakNum').textContent = `#${activeStrike.peakFrame}`;
+                $('jumpEndNum').textContent = `#${activeStrike.endFrame}`;
+            } else {
+                $('timelineSelectedBar').style.left = '0%';
+                $('timelineSelectedBar').style.width = '0%';
+                $('timelinePeakTick').style.left = '0%';
+                $('jumpStartNum').textContent = '';
+                $('jumpPeakNum').textContent = '';
+                $('jumpEndNum').textContent = '';
+            }
+
+            setCurrentFrame(State.currentFrame);
+        }
+
+        function setCurrentFrame(index) {
+            if (!State.cachedRgbaFrames.length || !State.comparison) return;
+            const idx = clamp(Math.round(index || 0), 0, State.cachedRgbaFrames.length - 1);
+            State.currentFrame = idx;
+            $('frameSlider').value = String(idx);
+
+            const tMs = State.comparison.methods.hsv_tape.frames[idx]?.timeMs || 0;
+            $('currentFrameLabel').textContent = `#${idx}`;
+            $('currentTimeLabel').textContent = `${tMs.toFixed(1)} ms`;
+
+            const pHsv = State.comparison.methods.hsv_tape.frames[idx]?.tapePoint;
+            const pDiff = State.comparison.methods.frame_diff.frames[idx]?.tapePoint;
+            const pHough = State.comparison.methods.edge_hough.frames[idx]?.tapePoint;
+            $('frameThreeStatus').textContent =
+                `③HSV:${pHsv ? '検出OK' : '未検出'} ／ ①差分:${pDiff ? '検出' : '静止/欠損'} ／ ②Hough:${pHough ? '直線検出' : '未検出'}`;
+
+            renderCanvasFrame();
+            drawMultiSpeedGraph();
+        }
+
+        // ===== プレビュー＆各方式二値マスク描画 =====
+        function renderCanvasFrame() {
+            if (!State.cachedRgbaFrames.length || !State.comparison) return;
+            const idx = State.currentFrame;
+            const w = State.scanWidth;
+            const h = State.scanHeight;
+            const canvas = $('previewCanvas');
+            if (canvas.width !== w || canvas.height !== h) {
+                canvas.width = w;
+                canvas.height = h;
+            }
+            const ctx = canvas.getContext('2d');
+            const srcRgba = State.cachedRgbaFrames[idx];
+            const comp = State.comparison;
+            const params = comp.params;
+            const diffStep = clamp(Math.round(Number(params.diffStepFrames ?? 1)), 1, 8);
+            const currGray = comp.grays[idx];
+            const prevGray = idx >= diffStep ? comp.grays[idx - diffStep] : null;
+
+            if (State.viewMode === 'compare-all') {
+                ctx.putImageData(new ImageData(new Uint8ClampedArray(srcRgba), w, h), 0, 0);
+            } else if (State.viewMode === 'diff-mask') {
+                const live = detectFrameDiffTip(currGray, prevGray, w, h, params, null, 0, true);
+                const out = ctx.createImageData(w, h);
+                const vm = live.visualMask;
+                for (let i = 0, p = 0; i < vm.length; i++, p += 4) {
+                    if (vm[i]) {
+                        out.data[p] = 251; out.data[p + 1] = 146; out.data[p + 2] = 60; out.data[p + 3] = 255;
+                    } else {
+                        out.data[p] = Math.round(srcRgba[p] * 0.28);
+                        out.data[p + 1] = Math.round(srcRgba[p + 1] * 0.28);
+                        out.data[p + 2] = Math.round(srcRgba[p + 2] * 0.32);
+                        out.data[p + 3] = 255;
+                    }
+                }
+                ctx.putImageData(out, 0, 0);
+            } else if (State.viewMode === 'edge-mask') {
+                const live = detectEdgeHoughTip(currGray, prevGray, w, h, params, null, 0, true);
+                const out = ctx.createImageData(w, h);
+                const vm = live.visualMask;
+                for (let i = 0, p = 0; i < vm.length; i++, p += 4) {
+                    if (vm[i]) {
+                        out.data[p] = 196; out.data[p + 1] = 181; out.data[p + 2] = 253; out.data[p + 3] = 255;
+                    } else {
+                        out.data[p] = Math.round(srcRgba[p] * 0.22);
+                        out.data[p + 1] = Math.round(srcRgba[p + 1] * 0.22);
+                        out.data[p + 2] = Math.round(srcRgba[p + 2] * 0.28);
+                        out.data[p + 3] = 255;
+                    }
+                }
+                ctx.putImageData(out, 0, 0);
+            } else if (State.viewMode === 'hsv-mask') {
+                const live = detectHsvTapeTip(srcRgba, w, h, params, null, 0, true);
+                const out = ctx.createImageData(w, h);
+                const vm = live.visualMask;
+                for (let i = 0, p = 0; i < vm.length; i++, p += 4) {
+                    if (vm[i]) {
+                        out.data[p] = 52; out.data[p + 1] = 211; out.data[p + 2] = 153; out.data[p + 3] = 255;
+                    } else {
+                        out.data[p] = Math.round(srcRgba[p] * 0.25);
+                        out.data[p + 1] = Math.round(srcRgba[p + 1] * 0.25);
+                        out.data[p + 2] = Math.round(srcRgba[p + 2] * 0.30);
+                        out.data[p + 3] = 255;
+                    }
+                }
+                ctx.putImageData(out, 0, 0);
+            }
+
+            // Hough検出直線セグメントのオーバーレイ描画
+            const houghFrame = comp.methods.edge_hough.frames[idx];
+            if ($('showHoughLinesToggle').checked && (State.viewMode === 'compare-all' || State.viewMode === 'edge-mask') && houghFrame?.lineSegments?.length) {
+                ctx.save();
+                houghFrame.lineSegments.forEach((seg, sIdx) => {
+                    ctx.strokeStyle = sIdx === 0 ? 'rgba(167, 139, 250, 0.92)' : 'rgba(148, 163, 184, 0.55)';
+                    ctx.lineWidth = sIdx === 0 ? 2.5 : 1.2;
+                    ctx.beginPath();
+                    ctx.moveTo(seg.x1, seg.y1);
+                    ctx.lineTo(seg.x2, seg.y2);
+                    ctx.stroke();
+                });
+                ctx.restore();
+            }
+
+            // 軌跡描画
+            if ($('showTrailsToggle').checked) {
+                const trailStart = Math.max(0, idx - 24);
+                const drawTrail = (framesArr, color) => {
+                    ctx.save();
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = 2.2;
+                    ctx.beginPath();
+                    let pen = false;
+                    for (let i = trailStart; i <= idx; i++) {
+                        const pt = framesArr[i]?.tapePoint;
+                        if (!pt) { pen = false; continue; }
+                        const x = pt.x * w, y = pt.y * h;
+                        if (!pen) { ctx.moveTo(x, y); pen = true; }
+                        else ctx.lineTo(x, y);
+                    }
+                    ctx.stroke();
+                    ctx.restore();
+                };
+                if (State.viewMode === 'compare-all' || State.viewMode === 'edge-mask') {
+                    drawTrail(comp.methods.edge_hough.frames, 'rgba(139, 92, 246, 0.75)');
+                }
+                if (State.viewMode === 'compare-all' || State.viewMode === 'diff-mask') {
+                    drawTrail(comp.methods.frame_diff.frames, 'rgba(249, 115, 22, 0.80)');
+                }
+                if (State.viewMode === 'compare-all' || State.viewMode === 'hsv-mask') {
+                    drawTrail(comp.methods.hsv_tape.frames, 'rgba(16, 185, 129, 0.92)');
+                }
+            }
+
+            // 現在フレームの各方式先端マーカー（形を変えて色覚に依らず判別可能にする）
+            const rBase = Math.max(8, w * 0.017);
+
+            // ② エッジ＋Hough直線: 紫四角マーカー
+            const ptHough = comp.methods.edge_hough.frames[idx]?.tapePoint;
+            if (ptHough && (State.viewMode === 'compare-all' || State.viewMode === 'edge-mask')) {
+                const x = ptHough.x * w, y = ptHough.y * h;
+                ctx.save();
+                ctx.strokeStyle = '#a78bfa';
+                ctx.fillStyle = 'rgba(139, 92, 246, 0.28)';
+                ctx.lineWidth = 2.5;
+                ctx.fillRect(x - rBase, y - rBase, rBase * 2, rBase * 2);
+                ctx.strokeRect(x - rBase, y - rBase, rBase * 2, rBase * 2);
+                ctx.restore();
+            }
+
+            // ① フレーム間差分: 橙ダイヤモンド（菱形）マーカー
+            const ptDiff = comp.methods.frame_diff.frames[idx]?.tapePoint;
+            if (ptDiff && (State.viewMode === 'compare-all' || State.viewMode === 'diff-mask')) {
+                const x = ptDiff.x * w, y = ptDiff.y * h;
+                const rd = rBase * 1.15;
+                ctx.save();
+                ctx.strokeStyle = '#fb923c';
+                ctx.fillStyle = 'rgba(249, 115, 22, 0.28)';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.moveTo(x, y - rd);
+                ctx.lineTo(x + rd, y);
+                ctx.lineTo(x, y + rd);
+                ctx.lineTo(x - rd, y);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // ③ HSV色テープ（卒研基準）: 緑サークル＋十字ターゲット
+            const ptHsv = comp.methods.hsv_tape.frames[idx]?.tapePoint;
+            if (ptHsv && (State.viewMode === 'compare-all' || State.viewMode === 'hsv-mask')) {
+                const x = ptHsv.x * w, y = ptHsv.y * h;
+                ctx.save();
+                ctx.strokeStyle = '#10b981';
+                ctx.fillStyle = 'rgba(16, 185, 129, 0.26)';
+                ctx.lineWidth = 2.6;
+                ctx.beginPath();
+                ctx.arc(x, y, rBase, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(x - rBase - 4, y); ctx.lineTo(x + rBase + 4, y);
+                ctx.moveTo(x, y - rBase - 4); ctx.lineTo(x, y + rBase + 4);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            $('frameRenderBadge').textContent = `フレーム #${idx} / ${State.cachedRgbaFrames.length - 1}`;
+        }
+
+        // ===== 3方式重ね描き先端速度グラフ =====
+        function drawMultiSpeedGraph() {
+            const canvas = $('speedGraphCanvas');
+            const rect = canvas.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            const w = Math.max(300, Math.round(rect.width * dpr));
+            const h = Math.max(160, Math.round(rect.height * dpr));
+            if (canvas.width !== w || canvas.height !== h) {
+                canvas.width = w;
+                canvas.height = h;
+            }
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, w, h);
+            if (!State.comparison) return;
+
+            const comp = State.comparison;
+            const sHsv = comp.methods.hsv_tape.result.series.speeds;
+            const sDiff = comp.methods.frame_diff.result.series.speeds;
+            const sHough = comp.methods.edge_hough.result.series.speeds;
+            const frames = comp.methods.hsv_tape.frames;
+
+            const pad = { l: 46 * dpr, r: 16 * dpr, t: 14 * dpr, b: 24 * dpr };
+            const pw = w - pad.l - pad.r;
+            const ph = h - pad.t - pad.b;
+
+            // 外れ値スパイク（Houghの背景ジャンプ等）でHSV波形が潰れすぎないよう頑健な上限を設定
+            const hsvFinite = sHsv.filter(Number.isFinite);
+            const allFinite = [...sHsv, ...sDiff, ...sHough].filter(Number.isFinite).sort((a, b) => a - b);
+            const p96 = allFinite.length ? allFinite[Math.floor(allFinite.length * 0.96)] : 1;
+            const hsvMax = hsvFinite.length ? Math.max(...hsvFinite) : 1;
+            const maxSpd = Math.max(1, hsvMax * 1.18, Math.min(p96 * 1.1, hsvMax * 2.2));
+            const maxIdx = Math.max(1, frames.length - 1);
+            const xOf = i => pad.l + (i / maxIdx) * pw;
+            const yOf = v => pad.t + ph - clamp(v / maxSpd, 0, 1) * ph;
+
+            // アクティブ検査方式の打突区間ハイライト
+            const activeStrike = comp.methods[State.inspectMethod].result.primaryStrike;
+            if (activeStrike) {
+                const sx = xOf(activeStrike.startFrame), ex = xOf(activeStrike.endFrame);
+                ctx.fillStyle = State.inspectMethod === 'hsv_tape'
+                    ? 'rgba(16, 185, 129, 0.10)'
+                    : (State.inspectMethod === 'frame_diff' ? 'rgba(249, 115, 22, 0.10)' : 'rgba(139, 92, 246, 0.10)');
+                ctx.fillRect(sx, pad.t, Math.max(2, ex - sx), ph);
+            }
+
+            // グリッド
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 1 * dpr;
+            ctx.fillStyle = '#64748b';
+            ctx.font = `${10 * dpr}px ui-monospace, monospace`;
+            for (let g = 0; g <= 2; g++) {
+                const val = (maxSpd * g) / 2;
+                const y = yOf(val);
+                ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + pw, y); ctx.stroke();
+                ctx.fillText(val.toFixed(1), 6 * dpr, y + 3 * dpr);
+            }
+
+            const drawCurve = (arr, color, widthPx, alpha = 1) => {
+                ctx.save();
+                ctx.strokeStyle = color;
+                ctx.globalAlpha = alpha;
+                ctx.lineWidth = widthPx * dpr;
+                ctx.beginPath();
+                let pen = false;
+                for (let i = 0; i < arr.length; i++) {
+                    if (!Number.isFinite(arr[i])) { pen = false; continue; }
+                    const x = xOf(i), y = yOf(arr[i]);
+                    if (!pen) { ctx.moveTo(x, y); pen = true; }
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+                ctx.restore();
+            };
+
+            drawCurve(sHough, '#8b5cf6', State.inspectMethod === 'edge_hough' ? 2.4 : 1.5, State.inspectMethod === 'edge_hough' ? 0.95 : 0.65);
+            drawCurve(sDiff, '#f97316', State.inspectMethod === 'frame_diff' ? 2.4 : 1.5, State.inspectMethod === 'frame_diff' ? 0.95 : 0.70);
+            drawCurve(sHsv, '#059669', State.inspectMethod === 'hsv_tape' ? 2.6 : 1.9, 0.98);
+
+            // 選択方式の開始/最高速/終了 & 現在フレーム縦線
+            const drawVLine = (fIdx, color, dashed) => {
+                if (!Number.isFinite(fIdx)) return;
+                const x = xOf(fIdx);
+                ctx.save();
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 1.9 * dpr;
+                if (dashed) ctx.setLineDash([5 * dpr, 3 * dpr]);
+                ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, pad.t + ph); ctx.stroke();
+                ctx.restore();
+            };
+            if (activeStrike) {
+                drawVLine(activeStrike.startFrame, '#2563eb', true);
+                drawVLine(activeStrike.peakFrame, '#d97706', false);
+                drawVLine(activeStrike.endFrame, '#dc2626', true);
+            }
+            drawVLine(State.currentFrame, '#0f172a', false);
+
+            const totalMs = frames[frames.length - 1]?.timeMs || 0;
+            ctx.fillStyle = '#475569';
+            ctx.fillText('0 ms', pad.l, h - 6 * dpr);
+            ctx.fillText(`${Math.round(totalMs / 2)} ms`, pad.l + pw / 2 - 16 * dpr, h - 6 * dpr);
+            ctx.fillText(`${Math.round(totalMs)} ms`, pad.l + pw - 40 * dpr, h - 6 * dpr);
+        }
+
+        // ===== スロー再生 =====
+        function stopPlayback() {
+            State.playing = false;
+            if (State.playTimer) {
+                clearTimeout(State.playTimer);
+                State.playTimer = null;
+            }
+            if ($('playToggleBtn')) $('playToggleBtn').innerHTML = '<i class="fa-solid fa-play"></i>';
+        }
+
+        function togglePlayback() {
+            if (!State.cachedRgbaFrames.length) return;
+            if (State.playing) { stopPlayback(); return; }
+            State.playing = true;
+            $('playToggleBtn').innerHTML = '<i class="fa-solid fa-pause"></i>';
+            if (State.currentFrame >= State.cachedRgbaFrames.length - 1) State.currentFrame = 0;
+
+            const loop = () => {
+                if (!State.playing) return;
+                const rate = clamp(Number($('playRateSelect').value || 0.25), 0.05, 2);
+                const next = State.currentFrame + 1;
+                if (next >= State.cachedRgbaFrames.length) {
+                    stopPlayback();
+                    return;
+                }
+                const dtReal = Math.max(8, (State.rawTimeMsList[next] - State.rawTimeMsList[State.currentFrame]) / rate);
+                setCurrentFrame(next);
+                if (State.playing) State.playTimer = setTimeout(loop, dtReal);
+            };
+            loop();
+        }
+
+        // ===== 比較実験ログテーブル & CSV出力 =====
+        function appendThreeMethodsToComparisonLog() {
+            if (!State.comparison) return;
+            const comp = State.comparison;
+            const p = comp.params;
+            const baseDur = comp.methods.hsv_tape.result.primaryStrike?.durationMs ?? null;
+
+            const rowsToPush = [
+                {
+                    method: '③ HSV色テープ（卒研採用）',
+                    badge: 'emerald',
+                    cond: `黄(ΔH=${p.tapeHueTolerance}°, S≥${Math.round(p.tapeSaturationMin * 100)}%, V≥${Math.round(p.tapeValueMin * 100)}%)`,
+                    data: comp.methods.hsv_tape,
+                    isBaseline: true
+                },
+                {
+                    method: '① フレーム間差分（テープなし）',
+                    badge: 'orange',
+                    cond: `ΔI≥${p.diffThreshold}, ${p.diffStepFrames}コマ差, ≥${p.diffMinPixels}px (${p.diffTipMode})`,
+                    data: comp.methods.frame_diff,
+                    isBaseline: false
+                },
+                {
+                    method: '② エッジ＋Hough直線（テープなし）',
+                    badge: 'violet',
+                    cond: `Sobel≥${p.edgeThreshold}, 投票≥${p.houghMinVotes}${p.excludeAxisLines ? ', 水平垂直除外' : ''}${p.edgeMotionGate ? ', 動体エッジ限定' : ''}`,
+                    data: comp.methods.edge_hough,
+                    isBaseline: false
+                }
+            ];
+
+            rowsToPush.forEach(item => {
+                const m = item.data;
+                const ps = m.result.primaryStrike;
+                const valid = m.result.strikes[0] || null;
+                const dur = ps ? ps.durationMs : null;
+                const diffMs = (!item.isBaseline && dur !== null && baseDur !== null)
+                    ? (dur - baseDur)
+                    : (item.isBaseline ? 0 : null);
+
+                State.logs.push({
+                    no: State.logs.length + 1,
+                    method: item.method,
+                    badge: item.badge,
+                    cond: item.cond,
+                    hitPct: Math.round(m.result.series.hitRate * 100),
+                    nearPct: item.isBaseline ? 100 : Math.round(m.accuracy.nearMatchRate * 100),
+                    errPx: item.isBaseline ? 0 : m.accuracy.meanErrorPx,
+                    framesDesc: ps ? `#${ps.startFrame}→#${ps.peakFrame}→#${ps.endFrame}` : '---',
+                    durationMs: dur,
+                    diffMs,
+                    isBaseline: item.isBaseline,
+                    verdict: valid ? 'OK' : (ps ? `要確認(${ps.validationReason})` : m.result.reason)
+                });
+            });
+
+            renderComparisonLogTable();
+        }
+
+        function renderComparisonLogTable() {
+            const tbody = $('compareTableBody');
+            const has = State.logs.length > 0;
+            $('exportCompareCsvBtn').disabled = !has;
+            $('clearCompareBtn').disabled = !has;
+            if (!has) {
+                tbody.innerHTML = '<tr><td colspan="10" class="text-center text-slate-400 py-6 font-sans">条件を記録するとここに3方式の比較結果が並びます。</td></tr>';
+                return;
+            }
+            const colorMap = {
+                emerald: 'text-emerald-800 bg-emerald-50 border-emerald-200',
+                orange: 'text-orange-800 bg-orange-50 border-orange-200',
+                violet: 'text-violet-800 bg-violet-50 border-violet-200'
+            };
+            tbody.innerHTML = State.logs.map(r => `
+                <tr>
+                    <td class="font-bold">${r.no}</td>
+                    <td class="font-sans"><span class="px-2 py-0.5 rounded border text-xs font-bold ${colorMap[r.badge] || ''}">${r.method}</span></td>
+                    <td class="text-slate-600 wrap-col">${r.cond}</td>
+                    <td class="font-bold">${r.hitPct}%</td>
+                    <td class="font-bold ${r.nearPct >= 80 ? 'text-emerald-700' : (r.nearPct >= 40 ? 'text-amber-700' : 'text-rose-700')}">${r.nearPct}%</td>
+                    <td>${r.isBaseline ? '0.0 px (基準)' : (Number.isFinite(r.errPx) ? `${r.errPx.toFixed(1)} px` : '---')}</td>
+                    <td>${r.framesDesc}</td>
+                    <td class="font-bold text-slate-900">${r.durationMs !== null ? `${r.durationMs.toFixed(1)} ms` : '未検出'}</td>
+                    <td class="font-bold ${r.isBaseline ? 'text-slate-500' : (r.diffMs !== null && Math.abs(r.diffMs) <= 25 ? 'text-emerald-700' : 'text-rose-700')}">
+                        ${r.isBaseline ? '基準 (0.0 ms)' : (r.diffMs !== null ? `${r.diffMs >= 0 ? '+' : ''}${r.diffMs.toFixed(1)} ms` : '---')}
+                    </td>
+                    <td class="font-sans font-bold wrap-col ${r.verdict === 'OK' ? 'text-emerald-700' : 'text-amber-700'}">${r.verdict}</td>
+                </tr>
+            `).join('');
+        }
+
+        function downloadCsv(filename, csvText) {
+            const blob = new Blob(['\uFEFF' + csvText], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        function exportComparisonTableCsv() {
+            if (!State.logs.length) return;
+            const lines = ['No,画像処理方式,条件パラメータ,全コマ検出率(%),先端一致率_対テープ5%圏(%),対テープ平均位置誤差(px),判定フレーム,打突時間(ms),対テープ時間差(ms),判定結果'];
+            State.logs.forEach(r => {
+                lines.push([
+                    r.no,
+                    `"${r.method}"`,
+                    `"${r.cond}"`,
+                    r.hitPct,
+                    r.nearPct,
+                    Number.isFinite(r.errPx) ? r.errPx.toFixed(1) : '',
+                    `"${r.framesDesc}"`,
+                    r.durationMs !== null ? r.durationMs.toFixed(1) : '',
+                    r.diffMs !== null ? r.diffMs.toFixed(1) : '',
+                    `"${r.verdict}"`
+                ].join(','));
+            });
+            downloadCsv(`markerless_vs_hsv_comparison_${Date.now()}.csv`, lines.join('\n'));
+        }
+
+        function exportAllFramesThreeMethodsCsv() {
+            if (!State.comparison) return;
+            const comp = State.comparison;
+            const fHsv = comp.methods.hsv_tape.frames;
+            const fDiff = comp.methods.frame_diff.frames;
+            const fHough = comp.methods.edge_hough.frames;
+            const sHsv = comp.methods.hsv_tape.result.series.speeds;
+            const sDiff = comp.methods.frame_diff.result.series.speeds;
+            const sHough = comp.methods.edge_hough.result.series.speeds;
+
+            const lines = [
+                `# ファイル,${State.file?.name || ''},解像度,${comp.width}x${comp.height},実効FPS,${comp.effectiveFps.toFixed(2)}`,
+                'frame,time_ms,hsv_detected,hsv_x,hsv_y,hsv_speed,diff_detected,diff_x,diff_y,diff_err_px,diff_speed,hough_detected,hough_x,hough_y,hough_err_px,hough_speed'
+            ];
+
+            for (let i = 0; i < fHsv.length; i++) {
+                const ph = fHsv[i].tapePoint;
+                const pd = fDiff[i].tapePoint;
+                const pe = fHough[i].tapePoint;
+                const errD = (ph && pd) ? Math.hypot((pd.x - ph.x) * comp.width, (pd.y - ph.y) * comp.height).toFixed(2) : '';
+                const errE = (ph && pe) ? Math.hypot((pe.x - ph.x) * comp.width, (pe.y - ph.y) * comp.height).toFixed(2) : '';
+                lines.push([
+                    i,
+                    fHsv[i].timeMs.toFixed(3),
+                    ph ? 1 : 0, ph ? ph.x.toFixed(5) : '', ph ? ph.y.toFixed(5) : '', Number.isFinite(sHsv[i]) ? sHsv[i].toFixed(4) : '',
+                    pd ? 1 : 0, pd ? pd.x.toFixed(5) : '', pd ? pd.y.toFixed(5) : '', errD, Number.isFinite(sDiff[i]) ? sDiff[i].toFixed(4) : '',
+                    pe ? 1 : 0, pe ? pe.x.toFixed(5) : '', pe ? pe.y.toFixed(5) : '', errE, Number.isFinite(sHough[i]) ? sHough[i].toFixed(4) : ''
+                ].join(','));
+            }
+            downloadCsv(`markerless_3methods_frames_${Date.now()}.csv`, lines.join('\n'));
+        }
+
+        // ===== イベント束ね =====
+        $('compareVideoInput').addEventListener('change', e => loadVideoFile(e.target.files?.[0]));
+        const dz = $('dropZone');
+        ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('dragover'); }));
+        ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('dragover'); }));
+        dz.addEventListener('drop', e => {
+            const f = e.dataTransfer?.files?.[0];
+            if (f) loadVideoFile(f);
+        });
+
+        ['slowFactorSelect', 'captureFpsInput', 'playbackFpsInput'].forEach(id => {
+            $(id).addEventListener('change', () => {
+                readSlowFactor();
+                if (State.cachedRgbaFrames.length) rerunFromCache(false);
+            });
+        });
+
+        [
+            'diffThresholdSlider', 'diffStepSlider', 'diffMinPixelsSlider', 'diffTipModeSelect',
+            'edgeThresholdSlider', 'houghVotesSlider', 'excludeAxisLinesToggle', 'edgeMotionGateToggle',
+            'tapeHueTolSlider', 'tapeSatMinSlider', 'tapeValMinSlider',
+            'strikeTimingModeSelect', 'endModeSelect'
+        ].forEach(id => {
+            $(id).addEventListener('input', () => {
+                updateParamBadges();
+                if (State.cachedRgbaFrames.length && (id === 'strikeTimingModeSelect' || id === 'endModeSelect')) {
+                    rerunFromCache(false);
+                } else if (State.cachedRgbaFrames.length && State.viewMode !== 'compare-all') {
+                    renderCanvasFrame();
+                }
+            });
+        });
+
+        $('runThreeCompareBtn').addEventListener('click', runFullDecodeAndCompare);
+        $('rerunCachedBtn').addEventListener('click', () => rerunFromCache(false));
+        $('logThreeToTableBtn').addEventListener('click', appendThreeMethodsToComparisonLog);
+        $('resetDefaultsBtn').addEventListener('click', resetParamsToDefaults);
+        $('exportCompareCsvBtn').addEventListener('click', exportComparisonTableCsv);
+        $('exportAllFramesCsvBtn').addEventListener('click', exportAllFramesThreeMethodsCsv);
+        $('clearCompareBtn').addEventListener('click', () => { State.logs = []; renderComparisonLogTable(); });
+
+        $('methodCardsGrid').addEventListener('click', e => {
+            const card = e.target.closest('[data-inspect-method]');
+            if (!card) return;
+            State.inspectMethod = card.dataset.inspectMethod;
+            updateAllComparisonReadouts();
+        });
+
+        document.querySelectorAll('[data-view-mode]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                State.viewMode = btn.dataset.viewMode;
+                document.querySelectorAll('[data-view-mode]').forEach(b => b.classList.toggle('active', b === btn));
+                renderCanvasFrame();
+            });
+        });
+        ['showTrailsToggle', 'showHoughLinesToggle'].forEach(id => $(id).addEventListener('change', renderCanvasFrame));
+
+        document.querySelectorAll('[data-step]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                stopPlayback();
+                setCurrentFrame(State.currentFrame + Number(btn.dataset.step || 0));
+            });
+        });
+        $('playToggleBtn').addEventListener('click', togglePlayback);
+        $('frameSlider').addEventListener('input', e => {
+            stopPlayback();
+            setCurrentFrame(Number(e.target.value || 0));
+        });
+
+        $('jumpStartBtn').addEventListener('click', () => {
+            stopPlayback();
+            const ps = State.comparison?.methods?.[State.inspectMethod]?.result?.primaryStrike;
+            if (ps) setCurrentFrame(ps.startFrame);
+        });
+        $('jumpPeakBtn').addEventListener('click', () => {
+            stopPlayback();
+            const ps = State.comparison?.methods?.[State.inspectMethod]?.result?.primaryStrike;
+            if (ps) setCurrentFrame(ps.peakFrame);
+        });
+        $('jumpEndBtn').addEventListener('click', () => {
+            stopPlayback();
+            const ps = State.comparison?.methods?.[State.inspectMethod]?.result?.primaryStrike;
+            if (ps) setCurrentFrame(ps.endFrame);
+        });
+
+        $('speedGraphCanvas').addEventListener('click', e => {
+            if (!State.cachedRgbaFrames.length) return;
+            const rect = $('speedGraphCanvas').getBoundingClientRect();
+            const padL = 46, padR = 16;
+            const ratio = clamp((e.clientX - rect.left - padL) / Math.max(1, rect.width - padL - padR), 0, 1);
+            stopPlayback();
+            setCurrentFrame(Math.round(ratio * (State.cachedRgbaFrames.length - 1)));
+        });
+
+        window.addEventListener('resize', () => { if (State.comparison) drawMultiSpeedGraph(); });
+        updateParamBadges();
+    })(typeof window !== 'undefined' ? window : globalThis);
+    </script>
+</body>
+</html>

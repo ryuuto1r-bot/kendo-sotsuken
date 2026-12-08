@@ -4,6 +4,7 @@ const APP_SHELL = [
   './',
   './index.html',
   './tape.html',
+  './markerless.html',
   './research/',
   './research/index.html',
   './research/history.html',
@@ -54,7 +55,7 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  if (request.mode === 'navigate' || url.pathname.endsWith('/index.html') || url.pathname.endsWith('/tape.html') || url.pathname === '/' || url.pathname.endsWith('/research/') || url.pathname.endsWith('/research/index.html')) {
+  if (request.mode === 'navigate' || url.pathname.endsWith('/index.html') || url.pathname.endsWith('/tape.html') || url.pathname.endsWith('/markerless.html') || url.pathname === '/' || url.pathname.endsWith('/research/') || url.pathname.endsWith('/research/index.html')) {
     event.respondWith(
       fetch(request, { cache: 'no-store' }).then(response => {
         const copy = response.clone();
@@ -64,6 +65,7 @@ self.addEventListener('fetch', event => {
         const direct = await caches.match(request, { ignoreSearch: true });
         if (direct) return direct;
         if (url.pathname.endsWith('/tape.html')) return caches.match('./tape.html');
+        if (url.pathname.endsWith('/markerless.html')) return caches.match('./markerless.html');
         if (url.pathname.endsWith('/research/history.html')) return caches.match('./research/history.html');
         if (url.pathname.endsWith('/research/') || url.pathname.endsWith('/research/index.html')) return caches.match('./research/index.html');
         return caches.match('./index.html');

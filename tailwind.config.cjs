@@ -1,5 +1,5 @@
 module.exports = {
-  content: ['./index.html', './yolo.html', './tape.html'],
+  content: ['./index.html', './yolo.html', './tape.html', './markerless.html'],
   theme: {
     extend: {}
   },
