@@ -395,9 +395,20 @@
             color: #475569;
             font-weight: 800;
         }
+        .tape-guide-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 12px;
+        }
+        #tapeMethodGuideSection {
+            scroll-margin-top: 76px;
+        }
         @media (max-width: 1024px) {
             .workspace-grid {
                 grid-template-columns: minmax(0, 1fr);
+            }
+            .tape-guide-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
             }
             .kpi-grid {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -405,6 +416,7 @@
         }
         @media (max-width: 600px) {
             .page-shell { padding: 10px 10px 40px; }
+            .tape-guide-grid { grid-template-columns: minmax(0, 1fr); }
             .preview-stage { height: clamp(220px, 36svh, 340px); }
             .mode-seg { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
             .mode-seg button { padding: 5px 4px; font-size: 11px; }
@@ -879,7 +891,7 @@
                 <span><i class="fa-solid fa-microscope text-amber-600 mr-1.5"></i>このツールは何をどう検出しているか（色テープ画像処理アルゴリズムと打突判定の詳細）</span>
                 <span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-bold">骨格AI不使用・卒研本体と同一ロジック</span>
             </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs text-slate-700 leading-relaxed">
+            <div class="tape-guide-grid text-xs text-slate-700 leading-relaxed">
                 <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
                     <div class="font-extrabold text-slate-900 mb-1">1. RGB → HSV色空間抽出</div>
                     各画素のRGB値を<strong>色相 H (0°〜360°)・彩度 S (色の鮮やかさ)・明度 V (明るさ)</strong>に変換します。卒研既定の黄色テープでは、体育館の木床や暖色照明（オレンジ寄り）を避けつつ高速スイング時のブラーによる彩度低下を拾うため、非対称色相窓 <code class="font-mono-num bg-white px-1 rounded">60°−0.625ΔH ≤ H ≤ 60°+ΔH</code>（既定 <code class="font-mono-num">45°〜84°</code>）、<code class="font-mono-num">S ≥ 35%</code>、<code class="font-mono-num">V ≥ 65%</code> を満たす画素のみを抽出します。

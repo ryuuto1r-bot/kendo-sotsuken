@@ -342,9 +342,18 @@
             color: #475569;
             font-weight: 800;
         }
+        .method-guide-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 14px;
+        }
+        #methodGuideSection {
+            scroll-margin-top: 76px;
+        }
         @media (max-width: 1080px) {
             .workspace-grid { grid-template-columns: minmax(0, 1fr); }
             .method-cards-grid { grid-template-columns: minmax(0, 1fr); }
+            .method-guide-grid { grid-template-columns: minmax(0, 1fr); }
         }
     </style>
 </head>
@@ -795,7 +804,7 @@
                 本ツールでは「なぜ竹刀先端に色テープを貼る必要があるのか（テープなしの一般的な画像処理だけでは追えないのか）」を検証するため、<strong>画像のどこに注目して竹刀先端座標 <span class="font-mono-num">(x, y)</span> を決定するかが異なる3つの純画像処理アルゴリズム</strong>を同一フレーム列に適用しています。
             </p>
 
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
+            <div class="method-guide-grid">
                 <!-- 方式① 詳細解説 -->
                 <article class="rounded-xl border border-orange-200 bg-orange-50/35 p-3.5 text-xs leading-relaxed">
                     <div class="flex items-center justify-between gap-2 pb-2 mb-2.5 border-b border-orange-200/80">
