@@ -4,6 +4,7 @@
 剣道の自主練習において、カメラ映像から打突時間（素振り所要時間）と上半身の姿勢角度を非接触で取得・可視化し、1本ごとの動作を映像と数値で振り返るWebアプリケーションです。
 
 - **公開ページ（GitHub Pages）**: https://ryuuto1r-bot.github.io/kendo-sotsuken/
+- **色テープ画像処理単独ツール**: https://ryuuto1r-bot.github.io/kendo-sotsuken/tape.html
 - **研究説明ページ**: https://ryuuto1r-bot.github.io/kendo-sotsuken/research/
 - **公開設定メモ**: `PUBLIC_DEPLOY.md`
 
@@ -16,6 +17,9 @@
   - MP4Box.js + WebCodecs API（非対応環境は `<video>` 要素へフォールバック）による高fps保存動画のフレーム単位解析・手動補正・履歴保存・CSV/Excel出力に対応しています。
 - **比較版: `yolo.html`（YOLOv8 Pose + ONNX Runtime Web）**
   - 姿勢推定方式の比較・将来検証用として同梱しています。
+- **比較検証用: `tape.html`（色テープ画像処理単独ツール — AI・骨格推定なし）**
+  - MediaPipe / YOLO などの姿勢推定AIを一切使用せず、`index.html` と同一のHSV色空間抽出・8近傍連結成分ラベリング・時間予測追跡・Savitzky–Golay平滑化・fps別終了閾値ロジックのみで保存動画（`mp4` / `mov` / `m4v`）から竹刀先端の色テープ追跡と打突時間判定を行います。
+  - 色相中心・色相許容幅・彩度下限・明度下限・面積・開始/終了閾値などを本採用版の初期値を基準に自由に変更し、二値マスク表示・画素HSVスポイト・条件別比較表・CSV出力で比較実験できます。
 
 ローカル環境での起動方法
 ------------------------
@@ -32,12 +36,14 @@ python3 serve-kendo.py
 起動後、ブラウザで以下を開きます。
 
 - 本採用（MediaPipe版）: `http://127.0.0.1:4174/index.html`
+- 色テープ画像処理単独ツール: `http://127.0.0.1:4174/tape.html`
 - 研究説明ページ: `http://127.0.0.1:4174/research/`
 - YOLO比較版: `http://127.0.0.1:4174/yolo.html`
 
 macOS では以下のスクリプトをダブルクリックしても起動できます。
 
 - `start-kendo-camera.command`: MediaPipe本採用版を起動
+- `start-tape-analyzer.command`: 色テープ画像処理単独ツールを起動
 - `start-yolo-mirror.command`: YOLO比較版を起動
 
 打突時間と姿勢指標の定義

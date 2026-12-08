@@ -1,0 +1,2773 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>色テープ画像処理解析（比較検証用） | 剣道卒研</title>
+    <meta name="description" content="骨格AI（MediaPipe/YOLO）を使用せず、HSV色空間・8近傍連結領域抽出・ピーク速度比閾値のみで竹刀先端色テープから打突時間を判定・比較する卒業研究用ツール">
+    <link rel="icon" href="./icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./assets/app-tailwind.css?v=163">
+    <link rel="stylesheet" href="./vendor/fontawesome/css/all.min.css">
+    <style>
+        :root {
+            --ink: #1e293b;
+            --muted: #64748b;
+            --line: #cbd5e1;
+            --soft: #f8fafc;
+            --blue: #0284c7;
+            --green: #059669;
+            --amber: #d97706;
+            --red: #dc2626;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            background: #f6f7f9;
+            color: var(--ink);
+            font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+            line-height: 1.5;
+        }
+        .font-mono-num {
+            font-variant-numeric: tabular-nums;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
+        .top-nav {
+            position: sticky;
+            top: 0;
+            z-index: 50;
+            background: #0f172a;
+            color: #f8fafc;
+            border-bottom: 1px solid #1e293b;
+        }
+        .top-nav-inner {
+            max-width: 1360px;
+            margin: 0 auto;
+            padding: 10px 16px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .nav-links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .nav-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 12px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 700;
+            color: #cbd5e1;
+            background: #1e293b;
+            border: 1px solid #334155;
+            text-decoration: none;
+            min-height: 38px;
+        }
+        .nav-pill:hover {
+            background: #334155;
+            color: #fff;
+        }
+        .page-shell {
+            max-width: 1360px;
+            margin: 0 auto;
+            padding: 16px 16px 48px;
+        }
+        .workspace-grid {
+            display: grid;
+            grid-template-columns: 370px minmax(0, 1fr);
+            gap: 18px;
+            align-items: start;
+        }
+        .panel-card {
+            background: #fff;
+            border: 1px solid #dce1e7;
+            border-radius: 12px;
+            padding: 14px;
+        }
+        .section-title {
+            font-size: 14px;
+            font-weight: 800;
+            color: #0f172a;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin: 0 0 10px;
+        }
+        .param-group {
+            border-top: 1px solid #e2e8f0;
+            padding-top: 12px;
+            margin-top: 12px;
+        }
+        .param-row {
+            margin-bottom: 10px;
+        }
+        .param-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #334155;
+            margin-bottom: 4px;
+        }
+        .param-val {
+            font-size: 12px;
+            font-weight: 800;
+            color: #0369a1;
+        }
+        .param-val.is-modified {
+            color: #b45309;
+            background: #fef3c7;
+            padding: 1px 6px;
+            border-radius: 999px;
+        }
+        .param-default-note {
+            font-size: 11px;
+            color: #64748b;
+            font-weight: 500;
+        }
+        input[type="range"] {
+            width: 100%;
+            accent-color: #0284c7;
+            cursor: pointer;
+        }
+        select, input[type="number"], input[type="text"] {
+            width: 100%;
+            min-height: 38px;
+            padding: 6px 10px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            background: #fff;
+            color: #1e293b;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            min-height: 40px;
+            padding: 8px 13px;
+            border-radius: 8px;
+            border: 1px solid #cbd5e1;
+            background: #fff;
+            color: #1e293b;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .btn:hover:not(:disabled) {
+            background: #f1f5f9;
+            border-color: #94a3b8;
+        }
+        .btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+        .btn-primary {
+            background: #0284c7;
+            border-color: #0284c7;
+            color: #fff;
+        }
+        .btn-primary:hover:not(:disabled) {
+            background: #0369a1;
+            border-color: #0369a1;
+            color: #fff;
+        }
+        .btn-emerald {
+            background: #059669;
+            border-color: #059669;
+            color: #fff;
+        }
+        .btn-emerald:hover:not(:disabled) {
+            background: #047857;
+            border-color: #047857;
+            color: #fff;
+        }
+        .drop-card {
+            border: 2px dashed #93c5fd;
+            background: #f0f9ff;
+            border-radius: 10px;
+            padding: 12px;
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+        .drop-card.dragover {
+            background: #e0f2fe;
+            border-color: #0284c7;
+        }
+        .preview-stage {
+            position: relative;
+            width: 100%;
+            height: clamp(270px, 46vh, 520px);
+            background: #0b0f14;
+            border: 1px solid #cbd5e1;
+            border-radius: 0 0 10px 10px;
+            overflow: hidden;
+        }
+        .preview-stage > video,
+        .preview-stage > canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+        .preview-stage > video {
+            opacity: 0;
+            pointer-events: none;
+        }
+        .preview-stage > canvas {
+            z-index: 2;
+            cursor: crosshair;
+        }
+        .preview-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 12px;
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            border-bottom: 0;
+            border-radius: 10px 10px 0 0;
+            font-size: 12px;
+            font-weight: 700;
+        }
+        .mode-seg {
+            display: inline-flex;
+            background: #e2e8f0;
+            padding: 3px;
+            border-radius: 8px;
+            gap: 3px;
+        }
+        .mode-seg button {
+            border: 0;
+            background: transparent;
+            padding: 5px 10px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #475569;
+            cursor: pointer;
+            min-height: 32px;
+        }
+        .mode-seg button.active {
+            background: #fff;
+            color: #0369a1;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+        }
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 10px;
+        }
+        .kpi-box {
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 10px 12px;
+            background: #f8fafc;
+        }
+        .kpi-box.primary {
+            background: #f0f9ff;
+            border-color: #bae6fd;
+        }
+        .kpi-label {
+            display: block;
+            font-size: 11px;
+            font-weight: 700;
+            color: #64748b;
+        }
+        .kpi-value {
+            display: block;
+            font-size: 22px;
+            font-weight: 900;
+            color: #0f172a;
+            margin-top: 2px;
+        }
+        .kpi-box.primary .kpi-value {
+            color: #0369a1;
+        }
+        .timeline-track-wrap {
+            position: relative;
+            height: 32px;
+            margin: 4px 6px;
+        }
+        .timeline-selected-bar {
+            position: absolute;
+            top: 7px;
+            height: 18px;
+            background: #bae6fd;
+            border-left: 2px solid #0284c7;
+            border-right: 2px solid #dc2626;
+            pointer-events: none;
+        }
+        .timeline-peak-tick {
+            position: absolute;
+            top: 5px;
+            bottom: 5px;
+            width: 3px;
+            background: #d97706;
+            pointer-events: none;
+            z-index: 2;
+        }
+        #frameSlider {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 32px;
+            margin: 0;
+            background: transparent;
+            z-index: 3;
+        }
+        .jump-pills {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 8px;
+            margin-top: 6px;
+        }
+        .jump-pill {
+            min-height: 36px;
+            font-size: 12px;
+        }
+        .jump-pill.start { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
+        .jump-pill.peak { background: #fffbeb; border-color: #fde68a; color: #b45309; }
+        .jump-pill.end { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+        .strike-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 11px;
+            border-radius: 8px;
+            border: 1px solid #cbd5e1;
+            background: #fff;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .strike-chip.active {
+            background: #0f172a;
+            border-color: #0f172a;
+            color: #fff;
+        }
+        .strike-chip.rejected {
+            border-color: #fecaca;
+            background: #fef2f2;
+            color: #991b1b;
+        }
+        .strike-chip.rejected.active {
+            background: #991b1b;
+            border-color: #991b1b;
+            color: #fff;
+        }
+        .swatch-dot {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border-radius: 4px;
+            border: 1px solid rgba(15,23,42,0.25);
+            vertical-align: middle;
+        }
+        table.compare-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+        table.compare-table th,
+        table.compare-table td {
+            padding: 8px 9px;
+            border-bottom: 1px solid #e2e8f0;
+            text-align: left;
+            white-space: nowrap;
+        }
+        table.compare-table thead th {
+            background: #f8fafc;
+            color: #475569;
+            font-weight: 800;
+        }
+        @media (max-width: 1024px) {
+            .workspace-grid {
+                grid-template-columns: minmax(0, 1fr);
+            }
+            .kpi-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+        @media (max-width: 600px) {
+            .page-shell { padding: 10px 10px 40px; }
+            .preview-stage { height: clamp(220px, 36svh, 340px); }
+            .mode-seg { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            .mode-seg button { padding: 5px 4px; font-size: 11px; }
+        }
+    </style>
+</head>
+<body>
+    <nav class="top-nav" aria-label="グローバルナビゲーション">
+        <div class="top-nav-inner">
+            <div class="flex items-center gap-3">
+                <i class="fa-solid fa-eye-dropper text-amber-400 text-lg" aria-hidden="true"></i>
+                <div>
+                    <div class="font-bold text-base leading-tight">色テープ画像処理解析（単独比較ツール）</div>
+                    <div class="text-[11px] text-slate-300">骨格AI不使用 ・ 卒研本体と同一のHSV色抽出＋8近傍連結領域＋ピーク速度比判定</div>
+                </div>
+            </div>
+            <div class="nav-links">
+                <a href="./index.html" class="nav-pill"><i class="fa-solid fa-arrow-left"></i>本体アプリへ</a>
+                <a href="./research/" class="nav-pill"><i class="fa-solid fa-book-open"></i>測定原理・説明</a>
+            </div>
+        </div>
+    </nav>
+
+    <main class="page-shell">
+        <div class="workspace-grid">
+            <!-- 左ペイン: 動画読込・色素(HSV)・領域・区間判定パラメータ -->
+            <aside class="space-y-4">
+                <section class="panel-card">
+                    <h2 class="section-title">
+                        <span><i class="fa-solid fa-file-video text-sky-600 mr-1.5"></i>1. 動画読み込み・FPS条件</span>
+                        <span id="decodeModeBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-bold whitespace-nowrap shrink-0">未読込</span>
+                    </h2>
+                    <div id="dropZone" class="drop-card">
+                        <label for="tapeVideoInput" class="block text-xs font-bold text-sky-950 mb-1.5 cursor-pointer">
+                            動画ファイルを選択（mp4 / mov / m4v）
+                        </label>
+                        <input id="tapeVideoInput" type="file" accept="video/*,video/quicktime,.mp4,.mov,.m4v" class="text-xs w-full">
+                        <div id="videoMetaStatus" class="mt-2 text-[11px] text-sky-900 font-bold">ドラッグ＆ドロップでも読み込めます</div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2 mt-3">
+                        <label class="text-xs font-bold text-slate-700">解析FPS
+                            <select id="analysisFpsSelect" class="mt-1">
+                                <option value="30">30 fps</option>
+                                <option value="60" selected>60 fps</option>
+                                <option value="120">120 fps</option>
+                                <option value="240">240 fps</option>
+                            </select>
+                        </label>
+                        <label class="text-xs font-bold text-slate-700">スロー撮影倍率
+                            <select id="slowFactorSelect" class="mt-1">
+                                <option value="1" selected>通常（1倍）</option>
+                                <option value="2">2倍（120→60）</option>
+                                <option value="4">4倍（240→60 / 120→30）</option>
+                                <option value="8">8倍（240→30）</option>
+                                <option value="custom">撮影/再生FPS指定</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div id="customSlowRow" class="hidden grid grid-cols-2 gap-2 mt-2">
+                        <label class="text-xs font-bold text-slate-700">撮影FPS
+                            <input id="captureFpsInput" type="number" min="30" max="960" step="1" value="240" class="mt-1 font-mono-num">
+                        </label>
+                        <label class="text-xs font-bold text-slate-700">再生FPS
+                            <input id="playbackFpsInput" type="number" min="1" max="240" step="1" value="30" class="mt-1 font-mono-num">
+                        </label>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-2 mt-3">
+                        <button id="runAnalysisBtn" type="button" class="btn btn-primary w-full" disabled>
+                            <i class="fa-solid fa-magnifying-glass-chart"></i><span>動画を画像処理解析する</span>
+                        </button>
+                        <div id="progressRow" class="hidden items-center gap-2">
+                            <progress id="analysisProgress" max="100" value="0" class="w-full h-2.5"></progress>
+                            <span id="analysisProgressText" class="text-xs font-bold font-mono-num text-slate-600 min-w-[3.5rem] text-right">0%</span>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="panel-card">
+                    <div class="section-title">
+                        <span><i class="fa-solid fa-palette text-amber-500 mr-1.5"></i>2. 色素（HSV）・領域条件</span>
+                        <button id="resetDefaultsBtn" type="button" class="text-[11px] font-bold text-sky-700 hover:underline">
+                            <i class="fa-solid fa-rotate-left mr-0.5"></i>卒研デフォルトに戻す
+                        </button>
+                    </div>
+                    <p class="text-[11px] text-slate-500 mb-3">初期値はすべて卒研本体プログラム（<code>index.html</code>）と同一です。変更すると黄色バッジで差分表示されます。</p>
+
+                    <div class="param-row">
+                        <div class="param-head">
+                            <label for="tapeColorSelect">テープ色プリセット</label>
+                            <span id="colorPresetBadge" class="param-val">黄色 (既定)</span>
+                        </div>
+                        <select id="tapeColorSelect">
+                            <option value="yellow" selected>黄色テープ（卒研既定: H=55°/60°窓, S≥35%, V≥65%）</option>
+                            <option value="green">緑テープ（H=125°, S≥55%, V≥65%）</option>
+                            <option value="blue">青テープ（H=215°, S≥55%, V≥65%）</option>
+                            <option value="orange">オレンジテープ（H=30°, S≥55%, V≥65%）</option>
+                            <option value="red">赤テープ（H=0°, S≥55%, V≥65%）</option>
+                            <option value="custom">カスタム色相（H°を直接指定）</option>
+                        </select>
+                    </div>
+
+                    <div class="param-row">
+                        <div class="param-head">
+                            <label for="hueCenterSlider">基準色相 H <span class="param-default-note">(既定: 黄色55°/60°窓)</span></label>
+                            <span id="hueCenterVal" class="param-val font-mono-num">55°</span>
+                        </div>
+                        <input id="hueCenterSlider" type="range" min="0" max="360" step="1" value="55">
+                    </div>
+
+                    <div class="param-row">
+                        <div class="param-head">
+                            <label for="hueWindowModeSelect">色相判定窓の方式</label>
+                        </div>
+                        <select id="hueWindowModeSelect">
+                            <option value="thesis" selected>卒研準拠（黄色のみ 60°−0.625ΔH〜60°+ΔH 非対称窓）</option>
+                            <option value="symmetric">対称窓（全色で |H − 基準H| ≤ ΔH）</option>
+                        </select>
+                    </div>
+
+                    <div class="param-row">
+                        <div class="param-head">
+                            <label for="hueToleranceSlider">色相の許容幅 ΔH <span class="param-default-note">(既定: 24°)</span></label>
+                            <span id="hueToleranceVal" class="param-val font-mono-num">24°</span>
+                        </div>
+                        <input id="hueToleranceSlider" type="range" min="4" max="75" step="1" value="24">
+                        <div id="hueRangePreview" class="text-[11px] text-slate-500 font-mono-num mt-0.5">抽出色相範囲: 45.0° 〜 84.0°</div>
+                    </div>
+
+                    <div class="param-row">
+                        <div class="param-head">
+                            <label for="saturationMinSlider">彩度の下限 S<sub>min</sub> <span class="param-default-note">(既定: 黄35% / 他55%)</span></label>
+                            <span id="saturationMinVal" class="param-val font-mono-num">35%</span>
+                        </div>
+                        <input id="saturationMinSlider" type="range" min="0.05" max="1.00" step="0.01" value="0.35">
+                    </div>
+
+                    <div class="param-row">
+                        <div class="param-head">
+                            <label for="valueMinSlider">明度の下限 V<sub>min</sub> <span class="param-default-note">(既定: 65%)</span></label>
+                            <span id="valueMinVal" class="param-val font-mono-num">65%</span>
+                        </div>
+                        <input id="valueMinSlider" type="range" min="0.10" max="1.00" step="0.01" value="0.65">
+                    </div>
+
+                    <div class="param-row">
+                        <div class="param-head">
+                            <label for="minPixelsSlider">最小連結画素数 <span class="param-default-note">(既定: 8 px @745px基準)</span></label>
+                            <span id="minPixelsVal" class="param-val font-mono-num">8 px</span>
+                        </div>
+                        <input id="minPixelsSlider" type="range" min="1" max="80" step="1" value="8">
+                    </div>
+
+                    <details class="param-group text-xs">
+                        <summary class="cursor-pointer font-bold text-slate-700 py-1">連結領域・時間追跡の詳細条件を開く</summary>
+                        <div class="mt-3 space-y-2.5">
+                            <div class="param-row">
+                                <div class="param-head">
+                                    <label for="maxPixelsSlider">最大連結画素数 <span class="param-default-note">(既定: 1200)</span></label>
+                                    <span id="maxPixelsVal" class="param-val font-mono-num">1200 px</span>
+                                </div>
+                                <input id="maxPixelsSlider" type="range" min="100" max="5000" step="50" value="1200">
+                            </div>
+                            <div class="param-row">
+                                <div class="param-head">
+                                    <label for="maxBoxSlider">領域の最大辺長 <span class="param-default-note">(既定: 70 px)</span></label>
+                                    <span id="maxBoxVal" class="param-val font-mono-num">70 px</span>
+                                </div>
+                                <input id="maxBoxSlider" type="range" min="20" max="240" step="5" value="70">
+                            </div>
+                            <label class="flex items-center gap-2 font-bold text-slate-700">
+                                <input id="yellowShapeGuardToggle" type="checkbox" checked class="w-4 h-4 accent-sky-600">
+                                黄色形状フィルタ（充填率≥0.23・縦横比≤10・画面端除外）
+                            </label>
+                            <div class="param-row">
+                                <div class="param-head">
+                                    <label for="ambiguityRatioSlider">再捕捉時の第2候補除外比 <span class="param-default-note">(既定: 0.80 / 1.0で無効)</span></label>
+                                    <span id="ambiguityRatioVal" class="param-val font-mono-num">0.80</span>
+                                </div>
+                                <input id="ambiguityRatioSlider" type="range" min="0.50" max="1.01" step="0.02" value="0.80">
+                            </div>
+                            <div class="param-row">
+                                <div class="param-head">
+                                    <label for="minConfidenceSlider">採用信頼度下限 <span class="param-default-note">(既定: 0.18)</span></label>
+                                    <span id="minConfidenceVal" class="param-val font-mono-num">0.18</span>
+                                </div>
+                                <input id="minConfidenceSlider" type="range" min="0.02" max="0.80" step="0.02" value="0.18">
+                            </div>
+                        </div>
+                    </details>
+
+                    <div class="param-group">
+                        <h3 class="text-xs font-extrabold text-slate-800 mb-2"><i class="fa-solid fa-stopwatch text-emerald-600 mr-1"></i>3. 打突区間判定・平滑化条件</h3>
+                        <div class="grid grid-cols-2 gap-2 mb-2.5">
+                            <label class="text-xs font-bold text-slate-700">開始基準
+                                <select id="strikeTimingModeSelect" class="mt-1">
+                                    <option value="full-motion" selected>全動作（構えから）</option>
+                                    <option value="downswing">振り下ろしのみ</option>
+                                </select>
+                            </label>
+                            <label class="text-xs font-bold text-slate-700">平滑化（SG 5点）
+                                <select id="smoothingModeSelect" class="mt-1">
+                                    <option value="thesis" selected>卒研既定（>100fpsで2回）</option>
+                                    <option value="0">なし（0回）</option>
+                                    <option value="1">1回適用</option>
+                                    <option value="2">2回適用</option>
+                                </select>
+                            </label>
+                        </div>
+
+                        <div class="param-row">
+                            <div class="param-head">
+                                <label for="startRatioSlider">開始速度閾値（対ピーク比） <span class="param-default-note">(既定: 3.0%)</span></label>
+                                <span id="startRatioVal" class="param-val font-mono-num">3.0%</span>
+                            </div>
+                            <input id="startRatioSlider" type="range" min="0.5" max="20.0" step="0.5" value="3.0">
+                        </div>
+
+                        <div class="param-row">
+                            <div class="param-head">
+                                <label for="startMsSlider">開始継続時間 <span class="param-default-note">(既定: 12.5 ms)</span></label>
+                                <span id="startMsVal" class="param-val font-mono-num">12.5 ms</span>
+                            </div>
+                            <input id="startMsSlider" type="range" min="0" max="50" step="0.5" value="12.5">
+                        </div>
+
+                        <div class="param-row">
+                            <div class="param-head">
+                                <label for="endModeSelect">終了速度閾値モード <span class="param-default-note">(既定: 実効fps別)</span></label>
+                            </div>
+                            <select id="endModeSelect">
+                                <option value="fps" selected>卒研既定（30fps:9.8% / 60fps:6% / 120fps:3.5% / 240fps:2.5%）</option>
+                                <option value="fixed">全fps固定 2.5%（論文比較用）</option>
+                                <option value="custom">カスタム終了閾値（%）を指定</option>
+                            </select>
+                        </div>
+                        <div id="customEndPercentRow" class="hidden param-row">
+                            <div class="param-head">
+                                <label for="customEndPercentSlider">カスタム終了閾値（対ピーク比）</label>
+                                <span id="customEndPercentVal" class="param-val font-mono-num">4.0%</span>
+                            </div>
+                            <input id="customEndPercentSlider" type="range" min="0.5" max="25.0" step="0.5" value="4.0">
+                        </div>
+
+                        <div class="param-row">
+                            <div class="param-head">
+                                <label for="interpGapMsSlider">欠損線形補間の上限 <span class="param-default-note">(既定: 25 ms)</span></label>
+                                <span id="interpGapMsVal" class="param-val font-mono-num">25 ms</span>
+                            </div>
+                            <input id="interpGapMsSlider" type="range" min="0" max="80" step="5" value="25">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-2 mt-3">
+                        <button id="reanalyzeHsvBtn" type="button" class="btn btn-emerald w-full" disabled>
+                            <i class="fa-solid fa-wand-magic-sparkles"></i><span>現在のHSV・判定条件で再計算</span>
+                        </button>
+                        <button id="recordComparisonBtn" type="button" class="btn w-full" disabled>
+                            <i class="fa-solid fa-table-columns text-indigo-600"></i><span>この条件と結果を比較表に記録</span>
+                        </button>
+                    </div>
+                </section>
+            </aside>
+
+            <!-- 右ペイン: 映像/HSVマスク確認・スポイト・速度波形・区間補正・比較テーブル -->
+            <section class="space-y-4 min-w-0">
+                <!-- 判定KPIサマリー -->
+                <div class="panel-card">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <div>
+                            <h2 class="text-base font-extrabold text-slate-900">
+                                <i class="fa-solid fa-bullseye text-sky-600 mr-1.5"></i>色テープ画像処理による打突判定結果
+                            </h2>
+                            <p id="activeRuleSummary" class="text-xs text-slate-500 mt-0.5">動画を読み込んで「動画を画像処理解析する」を押してください。</p>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <button id="exportFramesCsvBtn" type="button" class="btn text-xs" disabled>
+                                <i class="fa-solid fa-file-csv text-emerald-700"></i>全フレームCSV
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="strikeSelectorBar" class="flex flex-wrap items-center gap-2 mb-3 hidden"></div>
+
+                    <div class="kpi-grid">
+                        <div class="kpi-box primary">
+                            <span class="kpi-label">打突時間（終了 − 開始）</span>
+                            <strong id="kpiDuration" class="kpi-value font-mono-num">---</strong>
+                            <span id="kpiStatusText" class="block text-[11px] font-bold text-slate-500 mt-0.5">未解析</span>
+                        </div>
+                        <div class="kpi-box">
+                            <span class="kpi-label">開始フレーム</span>
+                            <strong id="kpiStartFrame" class="kpi-value font-mono-num text-blue-700">#---</strong>
+                            <span id="kpiStartTime" class="block text-[11px] text-slate-500 font-mono-num">--- ms</span>
+                        </div>
+                        <div class="kpi-box">
+                            <span class="kpi-label">最高速フレーム</span>
+                            <strong id="kpiPeakFrame" class="kpi-value font-mono-num text-amber-700">#---</strong>
+                            <span id="kpiPeakSpeed" class="block text-[11px] text-slate-500 font-mono-num">---</span>
+                        </div>
+                        <div class="kpi-box">
+                            <span class="kpi-label">終了フレーム</span>
+                            <strong id="kpiEndFrame" class="kpi-value font-mono-num text-red-700">#---</strong>
+                            <span id="kpiEndTime" class="block text-[11px] text-slate-500 font-mono-num">--- ms</span>
+                        </div>
+                        <div class="kpi-box">
+                            <span class="kpi-label">テープ検出率（全コマ）</span>
+                            <strong id="kpiHitRate" class="kpi-value font-mono-num text-emerald-700">---</strong>
+                            <span id="kpiEffectiveFps" class="block text-[11px] text-slate-500 font-mono-num">実効 --- fps</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- プレビューキャンバス（実映像 / HSVマスク重ね / 二値マスク単独）＆スポイト -->
+                <div class="panel-card">
+                    <div class="preview-toolbar">
+                        <div class="mode-seg" role="group" aria-label="映像表示モード">
+                            <button type="button" data-view-mode="overlay" class="active">実映像＋軌跡</button>
+                            <button type="button" data-view-mode="mask-blend">HSVマスク重ね</button>
+                            <button type="button" data-view-mode="mask-only">二値マスク単独</button>
+                        </div>
+                        <label class="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
+                            <input id="showTrailToggle" type="checkbox" checked class="w-4 h-4 accent-sky-600">軌跡を表示
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
+                            <input id="showCandidatesToggle" type="checkbox" checked class="w-4 h-4 accent-amber-600">全候補枠
+                        </label>
+                        <span id="frameRenderBadge" class="ml-auto text-[11px] text-slate-500 font-mono-num">待機中</span>
+                    </div>
+
+                    <div class="preview-stage">
+                        <video id="sourceVideo" muted playsinline preload="auto"></video>
+                        <canvas id="previewCanvas" aria-label="色テープ画像処理プレビュー（クリックで画素のHSVを計測）"></canvas>
+                        <div id="previewEmpty" class="absolute inset-0 grid place-items-center text-slate-300 text-sm pointer-events-none">
+                            動画を選択するとここに映像とHSV色抽出結果が表示されます
+                        </div>
+                    </div>
+
+                    <!-- 画素スポイト情報バー -->
+                    <div id="eyedropperBar" class="mt-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="swatch-dot" id="pickedSwatch" style="background:#facc15"></span>
+                            <span class="font-bold text-slate-700"><i class="fa-solid fa-eye-dropper text-sky-600 mr-1"></i>画素スポイト:</span>
+                            <span id="pickedPixelInfo" class="font-mono-num text-slate-600">映像上のテープや背景をクリックすると RGB / HSV(H°, S%, V%) を実測表示します</span>
+                        </div>
+                        <button id="applyPickedHueBtn" type="button" class="btn text-xs py-1 px-2.5 min-h-[30px]" disabled>
+                            この画素の色相Hを中心に設定
+                        </button>
+                    </div>
+
+                    <!-- コマ送り・再生・区間補正コントロール -->
+                    <div class="flex flex-wrap items-center gap-2.5 mt-3 pt-3 border-t border-slate-200">
+                        <div class="flex items-center gap-1">
+                            <button type="button" class="btn px-2.5 font-mono-num" data-step="-5" disabled>-5</button>
+                            <button type="button" class="btn px-3" data-step="-1" title="1コマ戻る" disabled><i class="fa-solid fa-backward-step"></i></button>
+                            <button id="playToggleBtn" type="button" class="btn btn-primary px-3.5" title="再生 / 停止" disabled><i class="fa-solid fa-play"></i></button>
+                            <button type="button" class="btn px-3" data-step="1" title="1コマ進む" disabled><i class="fa-solid fa-forward-step"></i></button>
+                            <button type="button" class="btn px-2.5 font-mono-num" data-step="5" disabled>+5</button>
+                        </div>
+
+                        <div class="font-mono-num text-xs">
+                            <strong id="currentFrameLabel" class="text-sm text-slate-900">#---</strong>
+                            <span id="currentTimeLabel" class="text-slate-500 ml-1">--- ms</span>
+                            <span id="currentBlobLabel" class="ml-2 px-2 py-0.5 rounded bg-slate-100 text-slate-700">未検出</span>
+                        </div>
+
+                        <div class="ml-auto flex flex-wrap items-center gap-2">
+                            <select id="playRateSelect" class="w-auto min-h-[36px] text-xs" aria-label="再生速度">
+                                <option value="0.1">0.1x</option>
+                                <option value="0.25" selected>0.25x</option>
+                                <option value="0.5">0.5x</option>
+                                <option value="1">1.0x</option>
+                            </select>
+                            <button id="setStartHereBtn" type="button" class="btn text-xs text-blue-700 border-blue-200 bg-blue-50" disabled>
+                                <i class="fa-solid fa-flag"></i>現在を開始に
+                            </button>
+                            <button id="setEndHereBtn" type="button" class="btn text-xs text-red-700 border-red-200 bg-red-50" disabled>
+                                <i class="fa-solid fa-flag-checkered"></i>現在を終了に
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- フレームスライダー＋ジャンプピル -->
+                    <div class="mt-2">
+                        <div class="timeline-track-wrap">
+                            <div id="timelineSelectedBar" class="timeline-selected-bar" style="left:0%;width:0%"></div>
+                            <i id="timelinePeakTick" class="timeline-peak-tick" style="left:0%"></i>
+                            <input id="frameSlider" type="range" min="0" max="0" step="1" value="0" disabled aria-label="フレーム移動スライダー">
+                        </div>
+                        <div class="jump-pills">
+                            <button id="jumpStartBtn" type="button" class="btn jump-pill start" disabled><i class="fa-solid fa-flag"></i><span>開始へ</span><b id="jumpStartNum" class="font-mono-num"></b></button>
+                            <button id="jumpPeakBtn" type="button" class="btn jump-pill peak" disabled><i class="fa-solid fa-bolt"></i><span>最高速へ</span><b id="jumpPeakNum" class="font-mono-num"></b></button>
+                            <button id="jumpEndBtn" type="button" class="btn jump-pill end" disabled><i class="fa-solid fa-flag-checkered"></i><span>終了へ</span><b id="jumpEndNum" class="font-mono-num"></b></button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 先端速度波形グラフ -->
+                <div class="panel-card">
+                    <div class="section-title">
+                        <span><i class="fa-solid fa-chart-area text-cyan-600 mr-1.5"></i>色テープ変位速度と開始・終了閾値グラフ</span>
+                        <span id="graphThresholdLegend" class="text-[11px] font-mono-num text-slate-500">開始閾値 3.0% / 終了閾値 ---</span>
+                    </div>
+                    <canvas id="speedGraphCanvas" class="w-full h-48 block border border-slate-100 rounded-lg bg-slate-50/50 cursor-pointer"></canvas>
+                    <p class="text-[11px] text-slate-500 mt-1.5">
+                        青破線＝開始フレーム、黄実線＝最高速フレーム、赤破線＝終了フレーム、黒縦線＝現在表示フレーム（グラフをクリックするとそのコマへ移動します）。
+                    </p>
+                </div>
+            </section>
+        </div>
+
+        <!-- 条件比較テーブル（卒論実験・閾値感度比較用：全幅表示） -->
+        <section class="panel-card mt-4">
+            <div class="section-title">
+                <span><i class="fa-solid fa-scale-balanced text-indigo-600 mr-1.5"></i>条件比較ログ（色素・閾値変更の比較検証用）</span>
+                <div class="flex items-center gap-2">
+                    <button id="exportCompareCsvBtn" type="button" class="btn text-xs py-1 px-2.5 min-h-[32px]" disabled>
+                        <i class="fa-solid fa-download"></i>比較表CSV出力
+                    </button>
+                    <button id="clearCompareBtn" type="button" class="btn text-xs py-1 px-2.5 min-h-[32px]" disabled>
+                        クリア
+                    </button>
+                </div>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="compare-table">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>動画 / 条件メモ</th>
+                            <th>色・色相窓</th>
+                            <th>S<sub>min</sub> / V<sub>min</sub></th>
+                            <th>最小px</th>
+                            <th>開始 / 終了閾値</th>
+                            <th>検出率</th>
+                            <th>開始→最高速→終了</th>
+                            <th>打突時間</th>
+                            <th>判定</th>
+                        </tr>
+                    </thead>
+                    <tbody id="compareTableBody" class="font-mono-num">
+                        <tr>
+                            <td colspan="10" class="text-center text-slate-400 py-6 font-sans">
+                                解析後に左パネルの「この条件と結果を比較表に記録」を押すと、デフォルト条件と変更条件の比較結果がここに並びます。
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <script src="./video-editor-runtime.js?v=20261005"></script>
+    <script>
+    (function (global) {
+        'use strict';
+
+        const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+
+        // 卒業研究本体（index.html）と完全同一のデフォルト定数
+        const DEFAULT_TAPE_PARAMS = Object.freeze({
+            tapeColor: 'yellow',
+            hueCenter: 55,
+            hueWindowMode: 'thesis',     // 'thesis': 黄色は 60 - tol*0.625 .. 60 + tol, 他色は対称
+            tapeHueTolerance: 24,
+            tapeSaturationMin: 0.35,     // 黄色 0.35 / 他色 0.55
+            tapeValueMin: 0.65,
+            tapeMinPixels: 8,
+            tapeMaxPixels: 1200,
+            maxBoxPx: 70,
+            yellowShapeGuard: true,
+            yellowMinFill: 0.23,
+            yellowMaxAspect: 10,
+            ambiguityRatio: 0.80,
+            minTapeConfidence: 0.18,
+            minTapeHitRate: 0.08,
+            temporalWindowMs: 65,
+            temporalSpeedPxPerMs: 2.88,
+            strikeTimingMode: 'full-motion',
+            smoothingMode: 'thesis',     // 'thesis': frameMs < 10 (>100fps) で5点SG 2回
+            startRatioPercent: 3.0,      // VIDEO_TAPE_RULE.startRatio = 0.03
+            startMs: 12.5,               // VIDEO_TAPE_RULE.startMs = 12.5
+            endSearchMs: 450,            // VIDEO_TAPE_RULE.endSearchMs = 450
+            tapeEndMode: 'fps',          // 'fps' | 'fixed' | 'custom'
+            customEndPercent: 4.0,
+            interpGapMs: 25,
+            referenceScaleMeters: 2.1    // 肩幅0.42m / 標準画面比0.20 と同等の固定変位スケール
+        });
+
+        function getTapeHue(color) {
+            return { yellow: 55, orange: 30, red: 0, blue: 215, green: 125 }[color] ?? 55;
+        }
+
+        function defaultSaturationForColor(color) {
+            return color === 'yellow' ? 0.35 : 0.55;
+        }
+
+        function hueDistance(a, b) {
+            const d = Math.abs(a - b);
+            return Math.min(d, 360 - d);
+        }
+
+        function hsvFromRgb(r, g, b) {
+            r /= 255; g /= 255; b /= 255;
+            const max = Math.max(r, g, b), min = Math.min(r, g, b);
+            const d = max - min;
+            let h = 0;
+            if (d !== 0) {
+                if (max === r) h = ((g - b) / d) % 6;
+                else if (max === g) h = (b - r) / d + 2;
+                else h = (r - g) / d + 4;
+                h *= 60;
+                if (h < 0) h += 360;
+            }
+            return { h, s: max === 0 ? 0 : d / max, v: max };
+        }
+
+        function matchesTapeHsv(hsv, params) {
+            const tol = clamp(Number(params.tapeHueTolerance ?? 24), 1, 180);
+            const yellowThesis = params.tapeColor === 'yellow' && params.hueWindowMode === 'thesis';
+            const center = Number.isFinite(Number(params.hueCenter)) ? Number(params.hueCenter) : getTapeHue(params.tapeColor);
+            const matchesHue = yellowThesis
+                ? (hsv.h >= 60 - tol * 0.625 && hsv.h <= 60 + tol)
+                : (hueDistance(hsv.h, center) <= tol);
+            if (!matchesHue) return { ok: false, reason: '色相(H)範囲外' };
+            if (hsv.s < Number(params.tapeSaturationMin ?? 0.35)) return { ok: false, reason: '彩度(S)不足' };
+            if (hsv.v < Number(params.tapeValueMin ?? 0.65)) return { ok: false, reason: '明度(V)不足' };
+            return { ok: true, reason: '抽出対象(OK)' };
+        }
+
+        // index.html の detectVideoTapeInCanvas と同一の8近傍連結領域＋時間連続性スコアリング（骨格非依存）
+        function detectTapeBlobInImageData(pixels, width, height, params, previous, timeMs, wantMask = false) {
+            const total = width * height;
+            const mask = new Uint8Array(total);
+            const visualMask = wantMask ? new Uint8Array(total) : null;
+            const queue = new Int32Array(total);
+            const scale = Math.max(width, height) / 745;
+            const areaScale = scale * scale;
+            const tol = clamp(Number(params.tapeHueTolerance ?? 24), 1, 180);
+            const yellow = params.tapeColor === 'yellow';
+            const yellowThesis = yellow && params.hueWindowMode === 'thesis';
+            const hue = Number.isFinite(Number(params.hueCenter)) ? Number(params.hueCenter) : getTapeHue(params.tapeColor);
+            const saturation = clamp(Number(params.tapeSaturationMin ?? (yellow ? 0.35 : 0.55)), 0.01, 1);
+            const brightness = clamp(Number(params.tapeValueMin ?? 0.65), 0.01, 1);
+
+            let matchedPixelTotal = 0;
+            for (let i = 0; i < total; i++) {
+                const hsv = hsvFromRgb(pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2]);
+                const matchesHue = yellowThesis
+                    ? (hsv.h >= 60 - tol * 0.625 && hsv.h <= 60 + tol)
+                    : (hueDistance(hsv.h, hue) <= tol);
+                if (matchesHue && hsv.s >= saturation && hsv.v >= brightness) {
+                    mask[i] = 1;
+                    if (visualMask) visualMask[i] = 1;
+                    matchedPixelTotal++;
+                }
+            }
+
+            const temporalWindow = Number(params.temporalWindowMs ?? 65);
+            const fresh = previous?.source === 'tape' && Number.isFinite(previous.timeMs)
+                && timeMs > previous.timeMs && (timeMs - previous.timeMs) <= temporalWindow;
+            const dt = fresh ? (timeMs - previous.timeMs) : 0;
+            const predictedX = fresh ? previous.x + Number(previous.vx || 0) * dt : 0;
+            const predictedY = fresh ? previous.y + Number(previous.vy || 0) * dt : 0;
+
+            const minPx = Math.max(2, Number(params.tapeMinPixels ?? 8) * areaScale);
+            const maxPx = Math.max(minPx + 10, Number(params.tapeMaxPixels ?? 1200) * areaScale);
+            const maxBox = Math.max(10, Number(params.maxBoxPx ?? 70) * scale);
+            const useYellowGuard = yellow && params.yellowShapeGuard !== false;
+            const minFill = Number(params.yellowMinFill ?? 0.23);
+            const maxAspect = Number(params.yellowMaxAspect ?? 10);
+            const speedLimitPx = Number(params.temporalSpeedPxPerMs ?? 2.88);
+
+            const candidates = [];
+            for (let i = 0; i < total; i++) {
+                if (!mask[i]) continue;
+                let head = 0, tail = 1, count = 0, sx = 0, sy = 0, chroma = 0;
+                let x0 = width, y0 = height, x1 = 0, y1 = 0;
+                queue[0] = i;
+                mask[i] = 0;
+                while (head < tail) {
+                    const n = queue[head++];
+                    const y = Math.floor(n / width);
+                    const x = n - y * width;
+                    count++;
+                    sx += x;
+                    sy += y;
+                    if (yellow) chroma += Math.max(pixels[n * 4], pixels[n * 4 + 1]) - pixels[n * 4 + 2];
+                    if (x < x0) x0 = x;
+                    if (x > x1) x1 = x;
+                    if (y < y0) y0 = y;
+                    if (y > y1) y1 = y;
+                    for (let dy = -1; dy <= 1; dy++) {
+                        for (let dx = -1; dx <= 1; dx++) {
+                            const nx = x + dx, ny = y + dy;
+                            if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+                            const k = ny * width + nx;
+                            if (mask[k]) {
+                                mask[k] = 0;
+                                queue[tail++] = k;
+                            }
+                        }
+                    }
+                }
+                if (count < minPx || count > maxPx || (x1 - x0) > maxBox || (y1 - y0) > maxBox) continue;
+                if (useYellowGuard && (x0 === 0 || y0 === 0 || x1 === width - 1 || y1 === height - 1)) continue;
+                const x = sx / count;
+                const y = sy / count;
+                const bw = x1 - x0 + 1;
+                const bh = y1 - y0 + 1;
+                const fill = count / (bw * bh);
+                if (useYellowGuard && (
+                    fill < minFill ||
+                    Math.max(bw, bh) > maxAspect * Math.min(bw, bh) ||
+                    count < total * 0.000025 ||
+                    count > total * 0.002
+                )) continue;
+
+                const distance = fresh ? Math.hypot(x - predictedX, y - predictedY) : 0;
+                if (fresh && distance > Math.max(35, dt * speedLimitPx) * scale) continue;
+                const quality = Math.min(1, count / (60 * areaScale));
+                const score = yellow
+                    ? ((chroma / count / 16) * Math.sqrt(count * fill / areaScale) / (1 + distance / (20 * scale)))
+                    : (Math.min(count / areaScale, 150) - distance * 3 / scale);
+                candidates.push({ x, y, x0, y0, x1, y1, bw, bh, fill, count, quality, score });
+            }
+
+            candidates.sort((a, b) => b.score - a.score);
+            const best = candidates[0] || null;
+            const ambiguity = Number(params.ambiguityRatio ?? 0.80);
+            const ambiguous = !!(best && !fresh && ambiguity <= 1.0 && candidates[1] && candidates[1].score >= best.score * ambiguity);
+            const accepted = (best && !ambiguous && best.quality >= Number(params.minTapeConfidence ?? 0.18))
+                ? {
+                    x: best.x,
+                    y: best.y,
+                    nx: best.x / width,
+                    ny: best.y / height,
+                    x0: best.x0, y0: best.y0, x1: best.x1, y1: best.y1,
+                    count: best.count,
+                    fill: best.fill,
+                    quality: best.quality,
+                    score: best.score,
+                    vx: fresh ? (best.x - previous.x) / dt : 0,
+                    vy: fresh ? (best.y - previous.y) / dt : 0,
+                    source: 'tape',
+                    timeMs
+                }
+                : null;
+
+            return {
+                hit: accepted,
+                candidates,
+                ambiguous,
+                matchedPixelTotal,
+                visualMask
+            };
+        }
+
+        function smoothScalarSG5(values, passes = 1) {
+            const source = Array.isArray(values) ? values.map(v => Number(v) || 0) : [];
+            if (source.length < 5 || passes <= 0) return source;
+            let current = source;
+            for (let pass = 0; pass < passes; pass++) {
+                current = current.map((v, idx) => {
+                    if (idx < 2 || idx >= current.length - 2) return v;
+                    return (-3 * current[idx - 2] + 12 * current[idx - 1] + 17 * current[idx] + 12 * current[idx + 1] - 3 * current[idx + 2]) / 35;
+                });
+            }
+            return current.map(v => Math.max(0, Number(v) || 0));
+        }
+
+        function tapeEndProfile(fps, mode = 'fps', customPercent = 4.0) {
+            const nominal = [30, 60, 120, 240].find(n => Math.abs(fps - n) <= n * 0.02) || null;
+            if (mode === 'custom') {
+                const pct = clamp(Number(customPercent || 4.0), 0.2, 50);
+                return { effectiveFps: fps, nominalFps: nominal, percent: pct, mode: 'custom' };
+            }
+            const fixed = mode === 'fixed' || mode === 'fixed25';
+            const percent = fixed ? 2.5 : ({ 30: 9.8, 60: 6, 120: 3.5 }[nominal] || 2.5);
+            return { effectiveFps: fps, nominalFps: nominal, percent, mode: fixed ? 'fixed' : 'fps' };
+        }
+
+        // index.html の buildTapeTimingSeries と同一の座標系列・短欠損補間・SG平滑化
+        function buildTapeTimingSeriesPure(frames, width, height, effectiveFps, params) {
+            const fps = Math.max(1, Number(effectiveFps || 60));
+            const minConfidence = Number(params.minTapeConfidence ?? 0.18);
+            const aspect = width > 0 && height > 0 ? height / width : 1;
+            const observed = frames.map(f => !!f?.tapePoint
+                && Number.isFinite(f.tapePoint.x) && Number.isFinite(f.tapePoint.y)
+                && Number.isFinite(f.timeMs)
+                && Number(f.tapeConfidence || 0) >= minConfidence);
+            const points = frames.map((f, i) => observed[i]
+                ? { x: f.tapePoint.x, y: f.tapePoint.y * aspect, source: 'tape' }
+                : null);
+            const validIndices = points.map((p, idx) => p ? idx : -1).filter(idx => idx >= 0);
+            const frameMs = 1000 / fps;
+            const maxGapMs = Math.max(0, Number(params.interpGapMs ?? 25));
+
+            for (let c = 0; c < validIndices.length - 1; c++) {
+                const left = validIndices[c];
+                const right = validIndices[c + 1];
+                const gap = right - left - 1;
+                const dt = frames[right].timeMs - frames[left].timeMs;
+                if (gap <= 0 || dt <= 0 || (dt - frameMs) > maxGapMs + 0.01) continue;
+                for (let i = left + 1; i < right; i++) {
+                    const ratio = (frames[i].timeMs - frames[left].timeMs) / dt;
+                    if (!(ratio > 0 && ratio < 1)) continue;
+                    points[i] = {
+                        x: points[left].x + (points[right].x - points[left].x) * ratio,
+                        y: points[left].y + (points[right].y - points[left].y) * ratio,
+                        source: 'tape',
+                        interpolated: true
+                    };
+                }
+            }
+
+            const scale = Number(params.referenceScaleMeters || 2.1);
+            const rawSpeeds = points.map((pt, i) => {
+                const prev = points[i - 1];
+                const dt = i ? (frames[i].timeMs - frames[i - 1].timeMs) : 0;
+                if (!pt || !prev || dt <= 0 || dt > frameMs * 1.75) return NaN;
+                return Math.hypot(pt.x - prev.x, pt.y - prev.y) * scale * 1000 / dt;
+            });
+
+            let sgPasses = 0;
+            if (params.smoothingMode === 'thesis') sgPasses = frameMs < 10 ? 2 : 0;
+            else sgPasses = clamp(parseInt(params.smoothingMode, 10) || 0, 0, 4);
+
+            const speeds = rawSpeeds.slice();
+            for (let s = 0; s < rawSpeeds.length;) {
+                if (!Number.isFinite(rawSpeeds[s])) { s++; continue; }
+                let e = s + 1;
+                while (e < rawSpeeds.length && Number.isFinite(rawSpeeds[e])) e++;
+                const seg = sgPasses > 0 ? smoothScalarSG5(rawSpeeds.slice(s, e), sgPasses) : rawSpeeds.slice(s, e);
+                for (let i = s; i < e; i++) speeds[i] = seg[i - s];
+                s = e;
+            }
+
+            const validCount = validIndices.length;
+            const hitRate = frames.length ? validCount / frames.length : 0;
+            const minFrames = Math.max(6, Math.ceil(fps * 0.06));
+            const reliable = validCount >= minFrames && hitRate >= Number(params.minTapeHitRate ?? 0.08);
+            return { speeds, rawSpeeds, points, observed, validCount, hitRate, reliable, frameMs, sgPasses };
+        }
+
+        function tapeDescentRatio(frames, center, radius = 2) {
+            const s = clamp(center - radius, 0, frames.length - 1);
+            const e = clamp(center + radius, 0, frames.length - 1);
+            let y0 = NaN, y1 = NaN;
+            for (let i = s; i <= center; i++) {
+                const y = Number(frames[i]?.tapePoint?.y);
+                if (Number.isFinite(y)) { y0 = y; break; }
+            }
+            for (let i = e; i >= center; i--) {
+                const y = Number(frames[i]?.tapePoint?.y);
+                if (Number.isFinite(y)) { y1 = y; break; }
+            }
+            return (Number.isFinite(y0) && Number.isFinite(y1)) ? (y1 - y0) : 0;
+        }
+
+        function medianOf(arr) {
+            if (!arr.length) return NaN;
+            const s = [...arr].sort((a, b) => a - b);
+            const mid = Math.floor(s.length / 2);
+            return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+        }
+
+        // 骨格を使わず、テープy座標の前後移動方向のみで振り上げピークを除外
+        function isPureTapeRaisingPeak(frames, index, minConf = 0.18) {
+            const t = frames[index]?.timeMs;
+            if (!Number.isFinite(t)) return false;
+            const before = [], after = [];
+            for (const sign of [-1, 1]) {
+                for (let i = index + sign; i >= 0 && i < frames.length; i += sign) {
+                    const f = frames[i];
+                    const dt = (f.timeMs - t) * sign;
+                    if (!(dt > 0) || dt > 75) break;
+                    if (dt >= 16 && f.tapePoint && Number(f.tapeConfidence || 0) >= minConf && Number.isFinite(f.tapePoint.y)) {
+                        (sign > 0 ? after : before).push(f.tapePoint.y);
+                    }
+                }
+            }
+            return before.length >= 2 && after.length >= 2 && (medianOf(after) - medianOf(before)) < -0.012;
+        }
+
+        function hasPureObservedTapeDescent(frames, peak, end, searchStart, frameStepMs, minConf = 0.18) {
+            const t = frames[peak]?.timeMs;
+            let top = Infinity, prev = null;
+            const first = Math.max(0, Number(searchStart || 0), peak - Math.ceil(25 / Math.max(1, frameStepMs)));
+            for (let i = first; i <= end; i++) {
+                const f = frames[i], p = f?.tapePoint;
+                if (!Number.isFinite(t) || !Number.isFinite(f?.timeMs) || f.timeMs < t - 25
+                    || !Number.isFinite(p?.y) || Number(f.tapeConfidence || 0) < minConf) {
+                    prev = null; top = Infinity; continue;
+                }
+                if (prev && f.timeMs > prev.timeMs && (f.timeMs - prev.timeMs) <= frameStepMs * 1.75) {
+                    if (i > peak && Math.min(p.y, prev.tapePoint.y) - top >= 0.012) return true;
+                    top = Math.min(top, Math.max(p.y, prev.tapePoint.y));
+                } else {
+                    top = Infinity;
+                }
+                prev = f;
+            }
+            return false;
+        }
+
+        // index.html の resolveTapeStrikeWindow と完全同一のピーク速度比区間判定
+        function resolveTapeStrikeWindowPure(frames, width, height, effectiveFps, peakFrame, speeds, params, bounds = {}) {
+            const fps = Math.max(1, Number(effectiveFps || 60));
+            const peakSpeed = Math.max(0, Number(speeds[peakFrame] || 0));
+            const maxBack = Math.max(12, Math.round(fps * 1.8));
+            const maxForward = Math.max(8, Math.round(fps * 0.75));
+            const baselineStart = Math.max(0, Number(bounds.searchStart || 0), peakFrame - maxBack);
+            const endLimit = Math.min(frames.length - 1, Number(bounds.searchEnd ?? (frames.length - 1)), peakFrame + maxForward);
+
+            const startMs = Math.max(0, Number(params.startMs ?? 12.5));
+            const startRatio = clamp(Number(params.startRatioPercent ?? 3.0) / 100, 0.001, 0.5);
+            const activeFramesNeeded = Math.max(2, 1 + Math.ceil(startMs * fps / 1000 - 0.02));
+            const startThreshold = peakSpeed * startRatio;
+            const endProfile = tapeEndProfile(fps, params.tapeEndMode, params.customEndPercent);
+            const endThreshold = peakSpeed * (endProfile.percent / 100);
+            const minConf = Number(params.minTapeConfidence ?? 0.18);
+
+            const activeRuns = [];
+            let activeStart = null;
+            const activeLimit = Math.min(endLimit, peakFrame + activeFramesNeeded - 1);
+            for (let i = baselineStart; i <= activeLimit; i++) {
+                if (i > peakFrame && activeStart === null) break;
+                if (Number.isFinite(speeds[i]) && speeds[i] >= startThreshold) {
+                    if (activeStart === null) activeStart = i;
+                } else if (activeStart !== null) {
+                    if (i - activeStart >= activeFramesNeeded) activeRuns.push({ start: activeStart, end: i - 1 });
+                    activeStart = null;
+                }
+            }
+            if (activeStart !== null && activeLimit - activeStart + 1 >= activeFramesNeeded) {
+                activeRuns.push({ start: activeStart, end: activeLimit });
+            }
+
+            let startFrame = Math.max(baselineStart, peakFrame - 1);
+            const peakRunIndex = activeRuns.findIndex(r => r.start <= peakFrame && r.end >= peakFrame);
+            const peakRun = activeRuns[peakRunIndex];
+            if (peakRun) {
+                startFrame = peakRun.start;
+                const raisingRun = peakRunIndex > 0 ? activeRuns[peakRunIndex - 1] : null;
+                const maxTopPauseFrames = Math.max(3, Math.round(fps * 0.45));
+                if (params.strikeTimingMode === 'full-motion' && raisingRun
+                    && (peakRun.start - raisingRun.end) <= maxTopPauseFrames
+                    && speeds.slice(raisingRun.end, peakRun.start + 1).every(Number.isFinite)) {
+                    startFrame = raisingRun.start;
+                }
+            }
+
+            let timingIssue = !Number.isFinite(peakSpeed) || peakSpeed <= 0 || !peakRun
+                ? '開始速度の継続を確認できません'
+                : (startFrame === baselineStart || !Number.isFinite(speeds[startFrame - 1]))
+                    ? '開始前の静止・動き始めを確認できません'
+                    : '';
+
+            let endFrame = Math.min(frames.length - 1, peakFrame + 1);
+            let endObserved = false;
+            const point = i => {
+                const f = frames[i], p = f?.tapePoint;
+                return width > 0 && height > 0 && Number.isFinite(p?.x) && Number.isFinite(p?.y)
+                    && Number(f.tapeConfidence || 0) >= minConf
+                    ? [p.x * width, p.y * height]
+                    : null;
+            };
+            const dtLimit = 1.75 * 1000 / fps;
+            const coarse = (1000 / fps) >= 10;
+            const reversal = i => {
+                const radius = Math.max(1, Math.round(fps * 0.033));
+                if (i - radius < baselineStart || i + radius > endLimit) return false;
+                const origin = point(i);
+                if (!origin) return false;
+                for (let j = i - radius; j <= i + radius; j++) {
+                    if (!point(j) || (j > i - radius && !(frames[j].timeMs > frames[j - 1].timeMs && (frames[j].timeMs - frames[j - 1].timeMs) <= dtLimit))) return false;
+                }
+                const a = point(i - radius), b = point(i + radius);
+                const ax = origin[0] - a[0], ay = origin[1] - a[1], bx = b[0] - origin[0], by = b[1] - origin[1];
+                const na = Math.hypot(ax, ay), nb = Math.hypot(bx, by);
+                return Math.min(na, nb) > Math.max(2, Math.max(width, height) * 0.0015) && (ax * bx + ay * by) < -0.5 * na * nb;
+            };
+
+            let startDetection = 'sustained-tip-motion';
+            if (coarse && peakRun && params.strikeTimingMode !== 'full-motion') {
+                for (let j = peakFrame - activeFramesNeeded; j >= peakRun.start; j--) {
+                    if (speeds[j] > 0.15 * peakSpeed || !reversal(j)) continue;
+                    const run = speeds.slice(j + 1, j + 1 + activeFramesNeeded);
+                    if (run.length !== activeFramesNeeded || !run.every(v => Number.isFinite(v) && v >= startThreshold)) continue;
+                    startFrame = j;
+                    startDetection = 'observed-tip-reversal';
+                    timingIssue = '';
+                    break;
+                }
+            }
+
+            const endSearchMs = Number(params.endSearchMs ?? 450);
+            for (let i = peakFrame + 1; i <= endLimit; i++) {
+                const dt = frames[i].timeMs - frames[i - 1].timeMs;
+                if (frames[i].timeMs - frames[peakFrame].timeMs > endSearchMs) break;
+                const prev = point(i - 1), curr = point(i);
+                if (!prev || !curr || !(dt > 0 && dt <= dtLimit) || !Number.isFinite(speeds[i])) {
+                    timingIssue ||= '終了付近のテープ検出が途切れています';
+                    break;
+                }
+                if (speeds[i] <= endThreshold) {
+                    endFrame = i;
+                    endObserved = true;
+                    break;
+                }
+            }
+            if (!endObserved && !timingIssue) timingIssue = '終了閾値以下の減速を確認できません';
+            if (speeds.slice(startFrame, endFrame + 1).some(v => !Number.isFinite(v))) {
+                timingIssue ||= '区間内にテープ未検出フレームがあります';
+            }
+            if (endFrame <= startFrame) endFrame = Math.min(frames.length - 1, startFrame + 1);
+
+            const durationMs = Math.round((frames[endFrame].timeMs - frames[startFrame].timeMs) * 10) / 10;
+            const minDuration = params.strikeTimingMode === 'downswing' ? 60 : 180;
+            const maxDuration = params.strikeTimingMode === 'downswing' ? 1000 : 2000;
+            const slice = frames.slice(startFrame, endFrame + 1);
+            const hitCount = slice.filter(f => f.tapePoint && Number(f.tapeConfidence || 0) >= minConf).length;
+            const sliceHitRate = slice.length ? hitCount / slice.length : 0;
+            const hasDescent = hasPureObservedTapeDescent(frames, peakFrame, endFrame, bounds.searchStart, 1000 / fps, minConf);
+
+            let validationReason = timingIssue;
+            if (!validationReason) {
+                if (durationMs < minDuration) validationReason = `短すぎる (${durationMs.toFixed(1)}ms)`;
+                else if (durationMs > maxDuration) validationReason = `長すぎる (${durationMs.toFixed(1)}ms)`;
+                else if (sliceHitRate < 0.55) validationReason = `区間検出率不足 (${Math.round(sliceHitRate * 100)}%)`;
+                else if (!hasDescent) validationReason = 'テープ下降量不足';
+            }
+
+            return {
+                startFrame,
+                peakFrame,
+                endFrame,
+                startTimeMs: frames[startFrame].timeMs,
+                peakTimeMs: frames[peakFrame].timeMs,
+                endTimeMs: frames[endFrame].timeMs,
+                durationMs,
+                peakSpeedMps: peakSpeed,
+                startThreshold,
+                endThreshold,
+                endProfile,
+                startConfirmFrames: activeFramesNeeded,
+                startDetection,
+                sliceHitRate,
+                rejected: !!validationReason,
+                validationReason: validationReason || 'OK'
+            };
+        }
+
+        function detectTapeStrikesPure(frames, width, height, effectiveFps, params) {
+            const series = buildTapeTimingSeriesPure(frames, width, height, effectiveFps, params);
+            frames.forEach((f, idx) => { f.tapeTimingSpeed = series.speeds[idx]; });
+            if (!series.reliable) {
+                return { series, strikes: [], rejectedStrikes: [], reason: 'テープ検出フレーム数が不足しています' };
+            }
+            const speeds = series.speeds;
+            const positive = speeds.filter(v => Number.isFinite(v) && v > 0).sort((a, b) => a - b);
+            if (!positive.length) {
+                return { series, strikes: [], rejectedStrikes: [], reason: '有効な速度ピークがありません' };
+            }
+            const globalPeak = positive[positive.length - 1];
+            const robustPeak = positive[Math.min(positive.length - 1, Math.floor(positive.length * 0.97))] || globalPeak;
+            const referencePeak = Math.max(0.7, Math.min(globalPeak, robustPeak));
+            const threshold = Math.max(referencePeak * 0.38, 0.7);
+            const minGap = Math.max(6, Math.round(effectiveFps * 0.35));
+            const minConf = Number(params.minTapeConfidence ?? 0.18);
+
+            const candidates = [];
+            for (let i = 2; i < speeds.length - 2; i++) {
+                if (!speeds.slice(i - 2, i + 3).every(Number.isFinite)) continue;
+                if (speeds[i] < threshold) continue;
+                if (speeds[i] < speeds[i - 1] || speeds[i] < speeds[i + 1]) continue;
+                if (speeds[i] < speeds[i - 2] || speeds[i] < speeds[i + 2]) continue;
+                if (!frames[i]?.tapePoint || Number(frames[i].tapeConfidence || 0) < minConf) continue;
+                if (isPureTapeRaisingPeak(frames, i, minConf)) continue;
+                const descent = tapeDescentRatio(frames, i, 2);
+                if (descent < 0.004) continue;
+
+                const existing = candidates.find(c => Math.abs(c.peakFrame - i) < minGap);
+                if (existing) {
+                    if (speeds[i] > speeds[existing.peakFrame]) {
+                        existing.peakFrame = i;
+                        existing.score = speeds[i] + descent * 10;
+                    }
+                    continue;
+                }
+                candidates.push({ peakFrame: i, score: speeds[i] + descent * 10 });
+                if (candidates.length >= 40) break;
+            }
+            candidates.sort((a, b) => a.peakFrame - b.peakFrame);
+
+            const strikes = [];
+            const rejectedStrikes = [];
+            candidates.forEach((cand, idx) => {
+                const win = resolveTapeStrikeWindowPure(frames, width, height, effectiveFps, cand.peakFrame, speeds, params, {
+                    searchStart: idx > 0 ? candidates[idx - 1].peakFrame + 1 : 0,
+                    searchEnd: idx + 1 < candidates.length ? candidates[idx + 1].peakFrame - 1 : frames.length - 1
+                });
+                const overlaps = strikes.some(s => win.startFrame <= s.endFrame && win.endFrame >= s.startFrame);
+                if (!win.rejected && !overlaps) {
+                    strikes.push({ ...win, number: strikes.length + 1 });
+                } else {
+                    rejectedStrikes.push({
+                        ...win,
+                        rejected: true,
+                        validationReason: overlaps ? '重複区間' : win.validationReason,
+                        number: rejectedStrikes.length + 1
+                    });
+                }
+            });
+
+            return {
+                series,
+                strikes,
+                rejectedStrikes,
+                endProfile: tapeEndProfile(effectiveFps, params.tapeEndMode, params.customEndPercent),
+                reason: strikes.length ? 'OK' : (rejectedStrikes[0]?.validationReason || '打突候補未検出')
+            };
+        }
+
+        // テストおよび外部検証用に純粋関数群を公開
+        global.KendoTapeAnalyzerCore = Object.freeze({
+            DEFAULT_TAPE_PARAMS,
+            getTapeHue,
+            defaultSaturationForColor,
+            hueDistance,
+            hsvFromRgb,
+            matchesTapeHsv,
+            detectTapeBlobInImageData,
+            smoothScalarSG5,
+            tapeEndProfile,
+            buildTapeTimingSeriesPure,
+            resolveTapeStrikeWindowPure,
+            detectTapeStrikesPure
+        });
+
+        if (!global.document) return;
+
+        // ===== UI状態管理 =====
+        const Runtime = global.KendoVideoEditorRuntime;
+        const exactRenderer = Runtime ? new Runtime.ExactFrameRenderer({ maxCache: 16 }) : null;
+
+        const State = {
+            file: null,
+            videoUrl: null,
+            webCodecs: null,
+            mp4BoxPromise: null,
+            scanWidth: 0,
+            scanHeight: 0,
+            displayWidth: 0,
+            displayHeight: 0,
+            effectiveFps: 60,
+            nativeFps: 60,
+            slowFactor: 1,
+            frames: [],           // { frameIndex, rawTimeMs, timeMs, ptsUs, tapePoint, tapeConfidence, candidates, matchedPixels, tapeTimingSpeed }
+            cachedScanPixels: [], // メモリ上限内で保持する縮小ImageData配列（HSV変更時の超高速再走査用）
+            cacheComplete: false,
+            result: null,
+            selectedRef: null,    // { rejected: boolean, index: number }
+            startFrame: null,
+            peakFrame: null,
+            endFrame: null,
+            manualAdjusted: false,
+            currentFrame: 0,
+            viewMode: 'overlay',  // 'overlay' | 'mask-blend' | 'mask-only'
+            playing: false,
+            playTimer: null,
+            pickedHue: null,
+            comparisons: [],
+            busy: false,
+            drawToken: 0
+        };
+
+        const $ = id => document.getElementById(id);
+
+        function readParamsFromUi() {
+            const color = $('tapeColorSelect').value;
+            return {
+                tapeColor: color,
+                hueCenter: Number($('hueCenterSlider').value),
+                hueWindowMode: $('hueWindowModeSelect').value,
+                tapeHueTolerance: Number($('hueToleranceSlider').value),
+                tapeSaturationMin: Number($('saturationMinSlider').value),
+                tapeValueMin: Number($('valueMinSlider').value),
+                tapeMinPixels: Number($('minPixelsSlider').value),
+                tapeMaxPixels: Number($('maxPixelsSlider').value),
+                maxBoxPx: Number($('maxBoxSlider').value),
+                yellowShapeGuard: $('yellowShapeGuardToggle').checked,
+                yellowMinFill: DEFAULT_TAPE_PARAMS.yellowMinFill,
+                yellowMaxAspect: DEFAULT_TAPE_PARAMS.yellowMaxAspect,
+                ambiguityRatio: Number($('ambiguityRatioSlider').value),
+                minTapeConfidence: Number($('minConfidenceSlider').value),
+                minTapeHitRate: DEFAULT_TAPE_PARAMS.minTapeHitRate,
+                temporalWindowMs: DEFAULT_TAPE_PARAMS.temporalWindowMs,
+                temporalSpeedPxPerMs: DEFAULT_TAPE_PARAMS.temporalSpeedPxPerMs,
+                strikeTimingMode: $('strikeTimingModeSelect').value,
+                smoothingMode: $('smoothingModeSelect').value,
+                startRatioPercent: Number($('startRatioSlider').value),
+                startMs: Number($('startMsSlider').value),
+                endSearchMs: DEFAULT_TAPE_PARAMS.endSearchMs,
+                tapeEndMode: $('endModeSelect').value,
+                customEndPercent: Number($('customEndPercentSlider').value),
+                interpGapMs: Number($('interpGapMsSlider').value),
+                referenceScaleMeters: DEFAULT_TAPE_PARAMS.referenceScaleMeters
+            };
+        }
+
+        function readSlowFactor() {
+            const mode = $('slowFactorSelect').value;
+            $('customSlowRow').classList.toggle('hidden', mode !== 'custom');
+            if (mode !== 'custom') return clamp(Number(mode || 1), 1, 16);
+            const cap = Math.max(1, Number($('captureFpsInput').value || 240));
+            const play = Math.max(1, Number($('playbackFpsInput').value || 30));
+            return clamp(cap / play, 1, 32);
+        }
+
+        function setValBadge(id, text, modified) {
+            const el = $(id);
+            if (!el) return;
+            el.textContent = text;
+            el.classList.toggle('is-modified', !!modified);
+        }
+
+        function updateParamBadges() {
+            const p = readParamsFromUi();
+            const defSat = defaultSaturationForColor(p.tapeColor);
+            const defHue = getTapeHue(p.tapeColor);
+            $('customEndPercentRow').classList.toggle('hidden', p.tapeEndMode !== 'custom');
+
+            const colorNames = { yellow: '黄色', green: '緑', blue: '青', orange: 'オレンジ', red: '赤', custom: 'カスタム' };
+            setValBadge('colorPresetBadge', `${colorNames[p.tapeColor] || p.tapeColor}${p.tapeColor === 'yellow' ? ' (既定)' : ' (変更)'}`, p.tapeColor !== 'yellow');
+            setValBadge('hueCenterVal', `${p.hueCenter}°`, p.hueCenter !== defHue);
+            setValBadge('hueToleranceVal', `${p.hueTolerance || p.tapeHueTolerance}°`, p.tapeHueTolerance !== DEFAULT_TAPE_PARAMS.tapeHueTolerance);
+            setValBadge('saturationMinVal', `${Math.round(p.tapeSaturationMin * 100)}%`, Math.abs(p.tapeSaturationMin - defSat) > 0.004);
+            setValBadge('valueMinVal', `${Math.round(p.tapeValueMin * 100)}%`, Math.abs(p.tapeValueMin - DEFAULT_TAPE_PARAMS.tapeValueMin) > 0.004);
+            setValBadge('minPixelsVal', `${p.tapeMinPixels} px`, p.tapeMinPixels !== DEFAULT_TAPE_PARAMS.tapeMinPixels);
+            setValBadge('maxPixelsVal', `${p.tapeMaxPixels} px`, p.tapeMaxPixels !== DEFAULT_TAPE_PARAMS.tapeMaxPixels);
+            setValBadge('maxBoxVal', `${p.maxBoxPx} px`, p.maxBoxPx !== DEFAULT_TAPE_PARAMS.maxBoxPx);
+            setValBadge('ambiguityRatioVal', p.ambiguityRatio > 1 ? 'OFF' : p.ambiguityRatio.toFixed(2), Math.abs(p.ambiguityRatio - DEFAULT_TAPE_PARAMS.ambiguityRatio) > 0.005);
+            setValBadge('minConfidenceVal', p.minTapeConfidence.toFixed(2), Math.abs(p.minTapeConfidence - DEFAULT_TAPE_PARAMS.minTapeConfidence) > 0.005);
+            setValBadge('startRatioVal', `${p.startRatioPercent.toFixed(1)}%`, Math.abs(p.startRatioPercent - DEFAULT_TAPE_PARAMS.startRatioPercent) > 0.05);
+            setValBadge('startMsVal', `${p.startMs.toFixed(1)} ms`, Math.abs(p.startMs - DEFAULT_TAPE_PARAMS.startMs) > 0.05);
+            setValBadge('customEndPercentVal', `${p.customEndPercent.toFixed(1)}%`, true);
+            setValBadge('interpGapMsVal', `${p.interpGapMs} ms`, p.interpGapMs !== DEFAULT_TAPE_PARAMS.interpGapMs);
+
+            const tol = p.tapeHueTolerance;
+            if (p.tapeColor === 'yellow' && p.hueWindowMode === 'thesis') {
+                $('hueRangePreview').textContent = `抽出色相範囲(卒研黄色窓): ${(60 - tol * 0.625).toFixed(1)}° 〜 ${(60 + tol).toFixed(1)}°`;
+            } else {
+                const low = (p.hueCenter - tol + 360) % 360;
+                const high = (p.hueCenter + tol) % 360;
+                $('hueRangePreview').textContent = `抽出色相範囲(対称窓): ${low.toFixed(1)}° 〜 ${high.toFixed(1)}° (中心 ${p.hueCenter}°)`;
+            }
+        }
+
+        function resetParamsToDefaults() {
+            $('tapeColorSelect').value = 'yellow';
+            $('hueCenterSlider').value = '55';
+            $('hueWindowModeSelect').value = 'thesis';
+            $('hueToleranceSlider').value = '24';
+            $('saturationMinSlider').value = '0.35';
+            $('valueMinSlider').value = '0.65';
+            $('minPixelsSlider').value = '8';
+            $('maxPixelsSlider').value = '1200';
+            $('maxBoxSlider').value = '70';
+            $('yellowShapeGuardToggle').checked = true;
+            $('ambiguityRatioSlider').value = '0.80';
+            $('minConfidenceSlider').value = '0.18';
+            $('strikeTimingModeSelect').value = 'full-motion';
+            $('smoothingModeSelect').value = 'thesis';
+            $('startRatioSlider').value = '3.0';
+            $('startMsSlider').value = '12.5';
+            $('endModeSelect').value = 'fps';
+            $('customEndPercentSlider').value = '4.0';
+            $('interpGapMsSlider').value = '25';
+            updateParamBadges();
+            if (State.frames.length) {
+                if (State.cacheComplete) rerunFromCachedPixels();
+                else renderCurrentFrame();
+            }
+        }
+
+        // ===== WebCodecs / MP4Box デコード補助 =====
+        async function loadMp4Box() {
+            if (!window.VideoDecoder || !window.EncodedVideoChunk) throw new Error('WebCodecs非対応');
+            if (!State.mp4BoxPromise) {
+                State.mp4BoxPromise = import('./vendor/mp4box/mp4box.all.mjs').catch(err => {
+                    State.mp4BoxPromise = null;
+                    throw err;
+                });
+            }
+            return State.mp4BoxPromise;
+        }
+
+        function parseMp4Quietly(mp4File, buffer) {
+            const orig = console.error;
+            console.error = (...args) => {
+                const msg = args.map(String).join(' ');
+                if (msg.includes('[BoxParser]') && msg.includes('Invalid box type') && msg.includes('\u0000')) return;
+                orig.apply(console, args);
+            };
+            try {
+                mp4File.appendBuffer(buffer);
+                mp4File.flush();
+            } finally {
+                console.error = orig;
+            }
+        }
+
+        function mp4DecoderDescription(MP4Box, mp4File, trackId) {
+            const trackBox = mp4File.getTrackById?.(trackId);
+            const entry = trackBox?.mdia?.minf?.stbl?.stsd?.entries?.[0];
+            const configBox = entry?.avcC || entry?.hvcC || entry?.vpcC || entry?.av1C;
+            if (!configBox || !MP4Box.DataStream) return undefined;
+            const stream = new MP4Box.DataStream(undefined, 0, MP4Box.DataStream.BIG_ENDIAN);
+            configBox.write(stream);
+            const bytes = new Uint8Array(stream.buffer);
+            return bytes.byteLength > 8 ? bytes.slice(8) : undefined;
+        }
+
+        function mp4TrackRotation(track) {
+            const m = track?.matrix;
+            if (!m) return 0;
+            const a = Number(m[0] || 0) / 65536, b = Number(m[1] || 0) / 65536;
+            const c = Number(m[3] || 0) / 65536, d = Number(m[4] || 0) / 65536;
+            const near = (v, t) => Math.abs(v - t) < 0.02;
+            if (near(a, 0) && near(d, 0) && b > 0.98 && c < -0.98) return 90;
+            if (near(a, 0) && near(d, 0) && b < -0.98 && c > 0.98) return 270;
+            if (a < -0.98 && d < -0.98) return 180;
+            return 0;
+        }
+
+        function drawRotatedFrame(ctx, source, w, h, rotation) {
+            const rot = ((Math.round(Number(rotation || 0)) % 360) + 360) % 360;
+            ctx.save();
+            if (rot === 90) { ctx.translate(w, 0); ctx.rotate(Math.PI / 2); ctx.drawImage(source, 0, 0, h, w); }
+            else if (rot === 270) { ctx.translate(0, h); ctx.rotate(-Math.PI / 2); ctx.drawImage(source, 0, 0, h, w); }
+            else if (rot === 180) { ctx.translate(w, h); ctx.rotate(Math.PI); ctx.drawImage(source, 0, 0, w, h); }
+            else { ctx.drawImage(source, 0, 0, w, h); }
+            ctx.restore();
+        }
+
+        async function prepareWebCodecsContext(file) {
+            const MP4Box = await loadMp4Box();
+            const buf = await file.arrayBuffer();
+            buf.fileStart = 0;
+            return new Promise((resolve, reject) => {
+                const mp4File = MP4Box.createFile();
+                let track = null;
+                let samples = [];
+                let settled = false;
+                const timer = setTimeout(() => fail(new Error('MP4解析タイムアウト')), 30000);
+                const fail = err => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    try { mp4File.stop(); } catch (_) {}
+                    reject(err);
+                };
+                const finish = async () => {
+                    if (settled || !track || !samples.length) return;
+                    if (track.nb_samples && samples.length < track.nb_samples) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    try { mp4File.stop(); } catch (_) {}
+                    try {
+                        const description = mp4DecoderDescription(MP4Box, mp4File, track.id);
+                        const decoderConfig = {
+                            codec: track.codec,
+                            codedWidth: Number(track.video?.width || track.track_width || 0),
+                            codedHeight: Number(track.video?.height || track.track_height || 0),
+                            hardwareAcceleration: 'prefer-hardware'
+                        };
+                        if (description?.byteLength) decoderConfig.description = description;
+                        const sup = await VideoDecoder.isConfigSupported(decoderConfig);
+                        if (!sup?.supported) throw new Error(`Codec非対応: ${track.codec}`);
+                        const mapped = samples.map((s, decodeIndex) => {
+                            const ts = Math.max(1, Number(s?.timescale || 1));
+                            return {
+                                sample: s,
+                                decodeIndex,
+                                timestampUs: Math.round(Number(s?.cts || 0) * 1e6 / ts),
+                                durationUs: Math.max(1, Math.round(Number(s?.duration || 0) * 1e6 / ts)),
+                                isRap: !!(s.is_rap ?? s.is_sync)
+                            };
+                        });
+                        const presentation = [...mapped].sort((a, b) => a.timestampUs - b.timestampUs || a.decodeIndex - b.decodeIndex);
+                        const firstUs = presentation[0].timestampUs;
+                        const lastUs = presentation[presentation.length - 1].timestampUs;
+                        const durSec = Math.max(0.001, (lastUs - firstUs + presentation[presentation.length - 1].durationUs) / 1e6);
+                        const nativeFps = presentation.length / durSec;
+                        const rotation = mp4TrackRotation(track);
+                        const displayWidth = (rotation === 90 || rotation === 270) ? decoderConfig.codedHeight : decoderConfig.codedWidth;
+                        const displayHeight = (rotation === 90 || rotation === 270) ? decoderConfig.codedWidth : decoderConfig.codedHeight;
+                        resolve({
+                            samples: mapped,
+                            presentation,
+                            firstTimestampUs: firstUs,
+                            decoderConfig: sup.config || decoderConfig,
+                            nativeFps,
+                            displayWidth,
+                            displayHeight,
+                            rotation
+                        });
+                    } catch (err) {
+                        reject(err);
+                    }
+                };
+                mp4File.onError = fail;
+                mp4File.onReady = info => {
+                    track = info.videoTracks?.[0] || info.tracks?.find(t => t.video);
+                    if (!track) return fail(new Error('映像トラックなし'));
+                    mp4File.onSamples = (id, _u, batch) => {
+                        if (id !== track.id || !batch?.length) return;
+                        samples.push(...batch);
+                        finish();
+                    };
+                    mp4File.setExtractionOptions(track.id, null, {
+                        nbSamples: Math.min(1000, Math.max(1, Number(track.nb_samples || 1000))),
+                        rapAlignement: false
+                    });
+                    mp4File.start();
+                };
+                try {
+                    parseMp4Quietly(mp4File, buf);
+                    setTimeout(() => {
+                        if (!settled && track && samples.length && (!track.nb_samples || samples.length >= track.nb_samples)) finish();
+                    }, 0);
+                } catch (err) {
+                    fail(err);
+                }
+            });
+        }
+
+        // ===== 動画ファイル読み込み =====
+        function loadVideoFile(file) {
+            if (!file) return;
+            stopPlayback();
+            State.file = file;
+            State.webCodecs = null;
+            State.frames = [];
+            State.cachedScanPixels = [];
+            State.cacheComplete = false;
+            State.result = null;
+            if (exactRenderer) exactRenderer.clear();
+            if (State.videoUrl) URL.revokeObjectURL(State.videoUrl);
+            State.videoUrl = URL.createObjectURL(file);
+
+            const video = $('sourceVideo');
+            video.src = State.videoUrl;
+            video.muted = true;
+            video.playsInline = true;
+            $('videoMetaStatus').textContent = `読込中: ${file.name}...`;
+
+            video.onloadedmetadata = async () => {
+                State.displayWidth = video.videoWidth || 640;
+                State.displayHeight = video.videoHeight || 360;
+                const dur = Number(video.duration || 0);
+                $('runAnalysisBtn').disabled = false;
+                $('previewEmpty').classList.add('hidden');
+                $('decodeModeBadge').textContent = '動画準備完了';
+                $('decodeModeBadge').className = 'text-[11px] px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold whitespace-nowrap shrink-0';
+                $('videoMetaStatus').textContent = `${file.name} (${State.displayWidth}×${State.displayHeight} / ${dur.toFixed(2)}秒)`;
+                try {
+                    if (Runtime) await Runtime.seekVideoTo(video, Math.min(0.05, dur * 0.1));
+                    drawLiveFramePreview(video);
+                } catch (_) {}
+            };
+            video.onerror = () => {
+                $('videoMetaStatus').textContent = '動画を読み込めませんでした。別の mp4 / mov を選択してください。';
+            };
+        }
+
+        // 未解析時でも1フレーム目でHSVマスクをリアルタイム確認可能にする
+        function drawLiveFramePreview(sourceImage, frameObj = null) {
+            const canvas = $('previewCanvas');
+            const w = State.scanWidth || Math.min(960, State.displayWidth || 640);
+            const h = State.scanHeight || Math.max(1, Math.round(w * (State.displayHeight || 360) / Math.max(1, State.displayWidth || 640)));
+            if (canvas.width !== w || canvas.height !== h) {
+                canvas.width = w;
+                canvas.height = h;
+            }
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            ctx.clearRect(0, 0, w, h);
+            if (sourceImage instanceof ImageData) {
+                ctx.putImageData(sourceImage, 0, 0);
+            } else if (sourceImage) {
+                ctx.drawImage(sourceImage, 0, 0, w, h);
+            }
+
+            const params = readParamsFromUi();
+            const needMask = State.viewMode !== 'overlay';
+            const imgData = ctx.getImageData(0, 0, w, h);
+            // スポイト用に直近の元画素を保持
+            State.lastRawImageData = new ImageData(new Uint8ClampedArray(imgData.data), w, h);
+
+            const liveDet = detectTapeBlobInImageData(
+                imgData.data, w, h, params, null, frameObj?.timeMs || 0, needMask
+            );
+
+            if (State.viewMode === 'mask-only') {
+                const out = ctx.createImageData(w, h);
+                const vm = liveDet.visualMask;
+                for (let i = 0; i < vm.length; i++) {
+                    const p = i * 4;
+                    if (vm[i]) {
+                        out.data[p] = 250; out.data[p + 1] = 204; out.data[p + 2] = 21; out.data[p + 3] = 255;
+                    } else {
+                        out.data[p] = 12; out.data[p + 1] = 17; out.data[p + 2] = 26; out.data[p + 3] = 255;
+                    }
+                }
+                ctx.putImageData(out, 0, 0);
+            } else if (State.viewMode === 'mask-blend') {
+                const vm = liveDet.visualMask;
+                for (let i = 0; i < vm.length; i++) {
+                    const p = i * 4;
+                    if (vm[i]) {
+                        imgData.data[p] = 255;
+                        imgData.data[p + 1] = 30;
+                        imgData.data[p + 2] = 190;
+                    } else {
+                        imgData.data[p] = Math.round(imgData.data[p] * 0.55);
+                        imgData.data[p + 1] = Math.round(imgData.data[p + 1] * 0.55);
+                        imgData.data[p + 2] = Math.round(imgData.data[p + 2] * 0.55);
+                    }
+                }
+                ctx.putImageData(imgData, 0, 0);
+            }
+
+            // 軌跡オーバーレイ
+            if ($('showTrailToggle').checked && State.frames.length) {
+                const sIdx = Number.isFinite(State.startFrame) ? State.startFrame : Math.max(0, State.currentFrame - 25);
+                const eIdx = Number.isFinite(State.endFrame) ? State.endFrame : Math.min(State.frames.length - 1, State.currentFrame + 10);
+                ctx.save();
+                ctx.lineWidth = Math.max(2.5, w * 0.004);
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+                ctx.beginPath();
+                let started = false;
+                for (let i = sIdx; i <= Math.min(eIdx, State.currentFrame); i++) {
+                    const pt = State.frames[i]?.tapePoint;
+                    if (!pt) { started = false; continue; }
+                    const px = pt.x * w, py = pt.y * h;
+                    if (!started) { ctx.moveTo(px, py); started = true; }
+                    else ctx.lineTo(px, py);
+                }
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // 候補ブロブ枠と採用重心マーカー
+            if ($('showCandidatesToggle').checked && liveDet.candidates?.length) {
+                ctx.save();
+                liveDet.candidates.slice(0, 6).forEach((c, idx) => {
+                    ctx.strokeStyle = idx === 0 ? 'rgba(250, 204, 21, 0.9)' : 'rgba(148, 163, 184, 0.7)';
+                    ctx.lineWidth = idx === 0 ? 2 : 1;
+                    ctx.strokeRect(c.x0, c.y0, c.bw, c.bh);
+                });
+                ctx.restore();
+            }
+
+            const shownPoint = frameObj?.tapePoint
+                ? { x: frameObj.tapePoint.x * w, y: frameObj.tapePoint.y * h, count: frameObj.pixelCount, quality: frameObj.tapeConfidence }
+                : (liveDet.hit ? { x: liveDet.hit.x, y: liveDet.hit.y, count: liveDet.hit.count, quality: liveDet.hit.quality } : null);
+
+            if (shownPoint) {
+                ctx.save();
+                ctx.strokeStyle = '#22c55e';
+                ctx.fillStyle = 'rgba(34, 197, 94, 0.25)';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.arc(shownPoint.x, shownPoint.y, Math.max(10, w * 0.018), 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(shownPoint.x - 14, shownPoint.y);
+                ctx.lineTo(shownPoint.x + 14, shownPoint.y);
+                ctx.moveTo(shownPoint.x, shownPoint.y - 14);
+                ctx.lineTo(shownPoint.x, shownPoint.y + 14);
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        // ===== 全フレーム画像処理解析（WebCodecs優先 + video.currentTimeフォールバック） =====
+        async function runFullVideoTapeAnalysis() {
+            if (!State.file || State.busy) return;
+            stopPlayback();
+            State.busy = true;
+            $('runAnalysisBtn').disabled = true;
+            $('reanalyzeHsvBtn').disabled = true;
+            $('progressRow').classList.remove('hidden');
+            $('progressRow').classList.add('flex');
+            const setProg = (pct, label) => {
+                $('analysisProgress').value = clamp(Math.round(pct), 0, 100);
+                $('analysisProgressText').textContent = `${clamp(Math.round(pct), 0, 100)}%`;
+                if (label) $('frameRenderBadge').textContent = label;
+            };
+            setProg(2, 'デコード準備中...');
+
+            const params = readParamsFromUi();
+            State.slowFactor = readSlowFactor();
+            const maxSide = 640; // 高速かつ745px基準スケールと整合する走査解像度
+            const MAX_CACHE_FRAMES = 320;
+
+            try {
+                let usedWebCodecs = false;
+                try {
+                    const wc = await prepareWebCodecsContext(State.file);
+                    State.webCodecs = wc;
+                    if (exactRenderer) exactRenderer.setContext(wc);
+                    const scale = Math.min(1, maxSide / Math.max(1, wc.displayWidth, wc.displayHeight));
+                    const sw = Math.max(1, Math.round(wc.displayWidth * scale));
+                    const sh = Math.max(1, Math.round(wc.displayHeight * scale));
+                    State.scanWidth = sw;
+                    State.scanHeight = sh;
+                    State.nativeFps = wc.nativeFps;
+                    State.effectiveFps = wc.nativeFps * State.slowFactor;
+
+                    const off = document.createElement('canvas');
+                    off.width = sw; off.height = sh;
+                    const offCtx = off.getContext('2d', { willReadFrequently: true });
+
+                    const byTs = new Map();
+                    wc.samples.forEach(item => {
+                        const arr = byTs.get(item.timestampUs) || [];
+                        arr.push(item);
+                        byTs.set(item.timestampUs, arr);
+                    });
+
+                    const decodedFrames = [];
+                    const cachedPixels = [];
+                    const canCacheAll = wc.presentation.length <= MAX_CACHE_FRAMES;
+                    let decodeErr = null;
+                    let doneCount = 0;
+
+                    const decoder = new VideoDecoder({
+                        output: vf => {
+                            try {
+                                const rawTimeMs = (Number(vf.timestamp || 0) - wc.firstTimestampUs) / 1000;
+                                const timeMs = rawTimeMs / State.slowFactor;
+                                drawRotatedFrame(offCtx, vf, sw, sh, wc.rotation);
+                                const img = offCtx.getImageData(0, 0, sw, sh);
+                                decodedFrames.push({
+                                    ptsUs: Number(vf.timestamp || 0),
+                                    rawTimeMs,
+                                    timeMs,
+                                    pixels: canCacheAll ? new Uint8ClampedArray(img.data) : null,
+                                    immediatePixels: canCacheAll ? null : img.data
+                                });
+                                doneCount++;
+                                if (doneCount % 10 === 0 || doneCount === wc.presentation.length) {
+                                    setProg((doneCount / wc.presentation.length) * 85, `WebCodecs復号 ${doneCount}/${wc.presentation.length}`);
+                                }
+                            } catch (e) {
+                                decodeErr = e;
+                            } finally {
+                                vf.close();
+                            }
+                        },
+                        error: e => { decodeErr = e; }
+                    });
+
+                    decoder.configure(wc.decoderConfig);
+                    for (let i = 0; i < wc.samples.length; i++) {
+                        if (decodeErr) break;
+                        const item = wc.samples[i];
+                        decoder.decode(new EncodedVideoChunk({
+                            type: item.isRap ? 'key' : 'delta',
+                            timestamp: item.timestampUs,
+                            duration: item.durationUs,
+                            data: item.sample.data
+                        }));
+                        if (decoder.decodeQueueSize > 24) await new Promise(r => setTimeout(r, 0));
+                    }
+                    await decoder.flush();
+                    try { decoder.close(); } catch (_) {}
+                    if (decodeErr || !decodedFrames.length) throw (decodeErr || new Error('復号フレーム0件'));
+
+                    decodedFrames.sort((a, b) => a.rawTimeMs - b.rawTimeMs);
+                    let prevHit = null;
+                    State.frames = decodedFrames.map((df, frameIndex) => {
+                        const pix = df.pixels || df.immediatePixels;
+                        if (canCacheAll && df.pixels) cachedPixels.push(df.pixels);
+                        const det = detectTapeBlobInImageData(pix, sw, sh, params, prevHit, df.timeMs, false);
+                        if (det.hit) prevHit = det.hit;
+                        return {
+                            frameIndex,
+                            ptsUs: df.ptsUs,
+                            rawTimeMs: df.rawTimeMs,
+                            timeMs: df.timeMs,
+                            tapePoint: det.hit ? { x: det.hit.nx, y: det.hit.ny, source: 'tape' } : null,
+                            tapeConfidence: det.hit ? det.hit.quality : 0,
+                            pixelCount: det.hit ? det.hit.count : 0,
+                            matchedPixels: det.matchedPixelTotal,
+                            ambiguous: det.ambiguous
+                        };
+                    });
+                    State.cachedScanPixels = canCacheAll ? cachedPixels : [];
+                    State.cacheComplete = canCacheAll;
+                    usedWebCodecs = true;
+                    $('decodeModeBadge').textContent = `WebCodecs正確PTS (${State.frames.length}コマ)`;
+                    $('decodeModeBadge').className = 'text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold whitespace-nowrap shrink-0';
+                } catch (wcError) {
+                    console.warn('WebCodecs復号フォールバック (<video> seek):', wcError);
+                }
+
+                if (!usedWebCodecs) {
+                    const video = $('sourceVideo');
+                    const targetFps = clamp(Number($('analysisFpsSelect').value || 60), 15, 240);
+                    const dur = Math.min(20, Math.max(0.05, Number(video.duration || 0)));
+                    const scale = Math.min(1, maxSide / Math.max(1, video.videoWidth || 640, video.videoHeight || 360));
+                    const sw = Math.max(1, Math.round((video.videoWidth || 640) * scale));
+                    const sh = Math.max(1, Math.round((video.videoHeight || 360) * scale));
+                    State.scanWidth = sw;
+                    State.scanHeight = sh;
+                    State.nativeFps = targetFps;
+                    State.effectiveFps = targetFps * State.slowFactor;
+
+                    const totalFrames = Math.max(2, Math.floor(dur * targetFps));
+                    const canCacheAll = totalFrames <= MAX_CACHE_FRAMES;
+                    const off = document.createElement('canvas');
+                    off.width = sw; off.height = sh;
+                    const offCtx = off.getContext('2d', { willReadFrequently: true });
+
+                    const frames = [];
+                    const cachedPixels = [];
+                    let prevHit = null;
+                    for (let i = 0; i < totalFrames; i++) {
+                        const sec = Math.min(dur - 0.0005, i / targetFps);
+                        await Runtime.seekVideoTo(video, sec);
+                        offCtx.drawImage(video, 0, 0, sw, sh);
+                        const img = offCtx.getImageData(0, 0, sw, sh);
+                        const copy = canCacheAll ? new Uint8ClampedArray(img.data) : null;
+                        if (copy) cachedPixels.push(copy);
+                        const rawTimeMs = sec * 1000;
+                        const timeMs = rawTimeMs / State.slowFactor;
+                        const det = detectTapeBlobInImageData(img.data, sw, sh, params, prevHit, timeMs, false);
+                        if (det.hit) prevHit = det.hit;
+                        frames.push({
+                            frameIndex: i,
+                            ptsUs: null,
+                            rawTimeMs,
+                            timeMs,
+                            tapePoint: det.hit ? { x: det.hit.nx, y: det.hit.ny, source: 'tape' } : null,
+                            tapeConfidence: det.hit ? det.hit.quality : 0,
+                            pixelCount: det.hit ? det.hit.count : 0,
+                            matchedPixels: det.matchedPixelTotal,
+                            ambiguous: det.ambiguous
+                        });
+                        if (i % 6 === 0 || i === totalFrames - 1) {
+                            setProg(((i + 1) / totalFrames) * 90, `シーク走査 ${i + 1}/${totalFrames}`);
+                            await new Promise(r => setTimeout(r, 0));
+                        }
+                    }
+                    State.frames = frames;
+                    State.cachedScanPixels = canCacheAll ? cachedPixels : [];
+                    State.cacheComplete = canCacheAll;
+                    $('decodeModeBadge').textContent = `Videoシーク (${State.frames.length}コマ)`;
+                    $('decodeModeBadge').className = 'text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold whitespace-nowrap shrink-0';
+                }
+
+                setProg(96, '打突区間を判定中...');
+                evaluateTimingAndSelectStrike(params, true);
+                setProg(100, '解析完了');
+            } finally {
+                State.busy = false;
+                $('runAnalysisBtn').disabled = !State.file;
+                $('reanalyzeHsvBtn').disabled = !State.frames.length;
+                $('recordComparisonBtn').disabled = !State.frames.length;
+                $('exportFramesCsvBtn').disabled = !State.frames.length;
+                setTimeout(() => {
+                    $('progressRow').classList.add('hidden');
+                    $('progressRow').classList.remove('flex');
+                }, 500);
+            }
+        }
+
+        // キャッシュ済み画素からの超高速HSV＋区間再計算（動画再デコード不要）
+        function rerunFromCachedPixels() {
+            if (!State.frames.length) return;
+            if (!State.cacheComplete || State.cachedScanPixels.length !== State.frames.length) {
+                runFullVideoTapeAnalysis();
+                return;
+            }
+            const params = readParamsFromUi();
+            State.slowFactor = readSlowFactor();
+            State.effectiveFps = State.nativeFps * State.slowFactor;
+            let prevHit = null;
+            State.frames.forEach((f, idx) => {
+                f.timeMs = f.rawTimeMs / State.slowFactor;
+                const det = detectTapeBlobInImageData(
+                    State.cachedScanPixels[idx], State.scanWidth, State.scanHeight, params, prevHit, f.timeMs, false
+                );
+                if (det.hit) prevHit = det.hit;
+                f.tapePoint = det.hit ? { x: det.hit.nx, y: det.hit.ny, source: 'tape' } : null;
+                f.tapeConfidence = det.hit ? det.hit.quality : 0;
+                f.pixelCount = det.hit ? det.hit.count : 0;
+                f.matchedPixels = det.matchedPixelTotal;
+                f.ambiguous = det.ambiguous;
+            });
+            evaluateTimingAndSelectStrike(params, false);
+        }
+
+        // 区間判定条件のみ変更時の即時再判定（< 5 ms）
+        function rerunTimingOnly() {
+            if (!State.frames.length) return;
+            const params = readParamsFromUi();
+            State.slowFactor = readSlowFactor();
+            State.effectiveFps = State.nativeFps * State.slowFactor;
+            State.frames.forEach(f => { f.timeMs = f.rawTimeMs / State.slowFactor; });
+            evaluateTimingAndSelectStrike(params, false);
+        }
+
+        function evaluateTimingAndSelectStrike(params, jumpToStart = false) {
+            const res = detectTapeStrikesPure(State.frames, State.scanWidth, State.scanHeight, State.effectiveFps, params);
+            State.result = res;
+            State.manualAdjusted = false;
+
+            if (res.strikes.length) {
+                applyStrikeRef({ rejected: false, index: 0 }, jumpToStart);
+            } else if (res.rejectedStrikes.length) {
+                applyStrikeRef({ rejected: true, index: 0 }, jumpToStart);
+            } else {
+                State.selectedRef = null;
+                let bestPeak = 0;
+                res.series.speeds.forEach((s, i) => {
+                    if (Number.isFinite(s) && s > (res.series.speeds[bestPeak] || 0)) bestPeak = i;
+                });
+                State.startFrame = 0;
+                State.peakFrame = bestPeak;
+                State.endFrame = Math.max(1, State.frames.length - 1);
+                if (jumpToStart) State.currentFrame = 0;
+                updateAllReadouts();
+            }
+            renderStrikeSelectorBar();
+            enableTransportControls(true);
+        }
+
+        function enableTransportControls(enabled) {
+            document.querySelectorAll('[data-step]').forEach(b => { b.disabled = !enabled; });
+            ['playToggleBtn', 'frameSlider', 'setStartHereBtn', 'setEndHereBtn', 'jumpStartBtn', 'jumpPeakBtn', 'jumpEndBtn'].forEach(id => {
+                if ($(id)) $(id).disabled = !enabled;
+            });
+            if ($('frameSlider')) {
+                $('frameSlider').min = '0';
+                $('frameSlider').max = String(Math.max(0, State.frames.length - 1));
+            }
+        }
+
+        function renderStrikeSelectorBar() {
+            const bar = $('strikeSelectorBar');
+            const res = State.result;
+            if (!res || (!res.strikes.length && !res.rejectedStrikes.length)) {
+                bar.classList.add('hidden');
+                bar.innerHTML = '';
+                return;
+            }
+            bar.classList.remove('hidden');
+            const chips = [];
+            res.strikes.forEach((s, idx) => {
+                const active = State.selectedRef && !State.selectedRef.rejected && State.selectedRef.index === idx;
+                chips.push(`<button type="button" class="strike-chip ${active ? 'active' : ''}" data-strike-kind="valid" data-strike-idx="${idx}">
+                    <i class="fa-solid fa-check-circle text-emerald-500"></i>打突 #${s.number} (${s.durationMs.toFixed(1)} ms)
+                </button>`);
+            });
+            res.rejectedStrikes.forEach((s, idx) => {
+                const active = State.selectedRef && State.selectedRef.rejected && State.selectedRef.index === idx;
+                chips.push(`<button type="button" class="strike-chip rejected ${active ? 'active' : ''}" data-strike-kind="rejected" data-strike-idx="${idx}">
+                    <i class="fa-solid fa-triangle-exclamation"></i>候補 #${s.number} (${s.durationMs.toFixed(1)} ms / ${s.validationReason})
+                </button>`);
+            });
+            bar.innerHTML = chips.join('');
+        }
+
+        function currentSelectedStrike() {
+            if (!State.result || !State.selectedRef) return null;
+            return State.selectedRef.rejected
+                ? State.result.rejectedStrikes[State.selectedRef.index]
+                : State.result.strikes[State.selectedRef.index];
+        }
+
+        function applyStrikeRef(ref, jumpToStart = true) {
+            State.selectedRef = ref;
+            const s = currentSelectedStrike();
+            if (!s) return;
+            State.startFrame = s.startFrame;
+            State.peakFrame = s.peakFrame;
+            State.endFrame = s.endFrame;
+            State.manualAdjusted = false;
+            if (jumpToStart) State.currentFrame = s.startFrame;
+            renderStrikeSelectorBar();
+            updateAllReadouts();
+        }
+
+        function recomputePeakInsideRange() {
+            if (!State.result?.series?.speeds || State.startFrame === null || State.endFrame === null) return;
+            let best = State.startFrame;
+            let bestVal = -1;
+            for (let i = State.startFrame; i <= State.endFrame; i++) {
+                const v = Number(State.result.series.speeds[i]);
+                if (Number.isFinite(v) && v > bestVal) {
+                    bestVal = v;
+                    best = i;
+                }
+            }
+            State.peakFrame = best;
+        }
+
+        function updateAllReadouts() {
+            if (!State.frames.length || !State.result) return;
+            const frames = State.frames;
+            const res = State.result;
+            const params = readParamsFromUi();
+            const ep = res.endProfile || tapeEndProfile(State.effectiveFps, params.tapeEndMode, params.customEndPercent);
+
+            $('activeRuleSummary').textContent =
+                `色: ${params.tapeColor.toUpperCase()} (S≥${Math.round(params.tapeSaturationMin * 100)}%, V≥${Math.round(params.tapeValueMin * 100)}%, 最小${params.tapeMinPixels}px) ／ ` +
+                `開始: ピークの${params.startRatioPercent.toFixed(1)}%以上・${params.startMs.toFixed(1)}ms継続 ／ 終了: ${ep.percent}%以下 (実効${State.effectiveFps.toFixed(1)}fps)`;
+            $('graphThresholdLegend').textContent = `開始閾値 ${params.startRatioPercent.toFixed(1)}% / 終了閾値 ${ep.percent}%`;
+
+            const sf = Number.isFinite(State.startFrame) ? frames[State.startFrame] : null;
+            const pf = Number.isFinite(State.peakFrame) ? frames[State.peakFrame] : null;
+            const ef = Number.isFinite(State.endFrame) ? frames[State.endFrame] : null;
+            const durMs = (sf && ef && State.endFrame > State.startFrame)
+                ? Math.round((ef.timeMs - sf.timeMs) * 10) / 10
+                : null;
+            const strike = currentSelectedStrike();
+
+            $('kpiDuration').textContent = durMs !== null ? `${durMs.toFixed(1)} ms` : '未検出';
+            if (State.manualAdjusted) {
+                $('kpiStatusText').textContent = '手動フレーム補正済み';
+                $('kpiStatusText').className = 'block text-[11px] font-bold text-sky-700 mt-0.5';
+            } else if (strike && !strike.rejected) {
+                $('kpiStatusText').textContent = `自動判定OK（有効打突 ${res.strikes.length}本）`;
+                $('kpiStatusText').className = 'block text-[11px] font-bold text-emerald-700 mt-0.5';
+            } else {
+                $('kpiStatusText').textContent = `要確認: ${strike?.validationReason || res.reason}`;
+                $('kpiStatusText').className = 'block text-[11px] font-bold text-amber-700 mt-0.5';
+            }
+
+            $('kpiStartFrame').textContent = sf ? `#${State.startFrame}` : '#---';
+            $('kpiStartTime').textContent = sf ? `${sf.timeMs.toFixed(1)} ms` : '--- ms';
+            $('kpiPeakFrame').textContent = pf ? `#${State.peakFrame}` : '#---';
+            const peakSpd = Number.isFinite(State.peakFrame) ? res.series.speeds[State.peakFrame] : NaN;
+            $('kpiPeakSpeed').textContent = Number.isFinite(peakSpd) ? `${peakSpd.toFixed(2)} m/s*` : '---';
+            $('kpiEndFrame').textContent = ef ? `#${State.endFrame}` : '#---';
+            $('kpiEndTime').textContent = ef ? `${ef.timeMs.toFixed(1)} ms` : '--- ms';
+            $('kpiHitRate').textContent = `${Math.round(res.series.hitRate * 100)}% (${res.series.validCount}/${frames.length})`;
+            $('kpiEffectiveFps').textContent = `実効 ${State.effectiveFps.toFixed(1)} fps (SG:${res.series.sgPasses}回)`;
+
+            $('jumpStartNum').textContent = sf ? `#${State.startFrame}` : '';
+            $('jumpPeakNum').textContent = pf ? `#${State.peakFrame}` : '';
+            $('jumpEndNum').textContent = ef ? `#${State.endFrame}` : '';
+
+            const maxIdx = Math.max(1, frames.length - 1);
+            const sPct = clamp((Number(State.startFrame || 0) / maxIdx) * 100, 0, 100);
+            const ePct = clamp((Number(State.endFrame || 0) / maxIdx) * 100, sPct, 100);
+            const pPct = clamp((Number(State.peakFrame || 0) / maxIdx) * 100, 0, 100);
+            $('timelineSelectedBar').style.left = `${sPct}%`;
+            $('timelineSelectedBar').style.width = `${Math.max(0.5, ePct - sPct)}%`;
+            $('timelinePeakTick').style.left = `${pPct}%`;
+
+            setCurrentFrame(State.currentFrame);
+        }
+
+        async function setCurrentFrame(index) {
+            if (!State.frames.length) return;
+            const idx = clamp(Math.round(index || 0), 0, State.frames.length - 1);
+            State.currentFrame = idx;
+            $('frameSlider').value = String(idx);
+            const f = State.frames[idx];
+            $('currentFrameLabel').textContent = `#${idx}`;
+            $('currentTimeLabel').textContent = `${f.timeMs.toFixed(1)} ms`;
+            const spd = State.result?.series?.speeds?.[idx];
+            if (f.tapePoint) {
+                $('currentBlobLabel').textContent = `検出OK (${f.pixelCount}px / 品質${Math.round(f.tapeConfidence * 100)}%${Number.isFinite(spd) ? ` / ${spd.toFixed(2)}m/s*` : ''})`;
+                $('currentBlobLabel').className = 'ml-2 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold';
+            } else {
+                $('currentBlobLabel').textContent = f.ambiguous ? '複数候補保留' : `未検出 (一致画素:${f.matchedPixels || 0})`;
+                $('currentBlobLabel').className = 'ml-2 px-2 py-0.5 rounded bg-slate-100 text-slate-600';
+            }
+
+            drawSpeedGraph();
+            await renderCurrentFrame();
+        }
+
+        async function renderCurrentFrame() {
+            if (!State.frames.length) {
+                const video = $('sourceVideo');
+                if (video.readyState >= 2) drawLiveFramePreview(video, null);
+                return;
+            }
+            const idx = State.currentFrame;
+            const f = State.frames[idx];
+            const token = ++State.drawToken;
+
+            // キャッシュ済み画素があればシーク待ちゼロ（0ms）で即時描画！
+            if (State.cacheComplete && State.cachedScanPixels[idx]) {
+                const imgData = new ImageData(
+                    new Uint8ClampedArray(State.cachedScanPixels[idx]),
+                    State.scanWidth,
+                    State.scanHeight
+                );
+                drawLiveFramePreview(imgData, f);
+                $('frameRenderBadge').textContent = `メモリ即時表示 #${idx} / ${State.frames.length - 1}`;
+                return;
+            }
+
+            if (State.webCodecs && exactRenderer && Number.isFinite(f.ptsUs)) {
+                const staging = document.createElement('canvas');
+                staging.width = State.scanWidth;
+                staging.height = State.scanHeight;
+                const sCtx = staging.getContext('2d');
+                const ok = await exactRenderer.draw(State.webCodecs, f.ptsUs, sCtx, staging.width, staging.height);
+                if (token !== State.drawToken) return;
+                if (ok) {
+                    drawLiveFramePreview(staging, f);
+                    $('frameRenderBadge').textContent = `WebCodecs正確コマ #${idx}`;
+                    return;
+                }
+            }
+
+            const video = $('sourceVideo');
+            if (Runtime) await Runtime.seekVideoTo(video, f.rawTimeMs / 1000);
+            if (token !== State.drawToken) return;
+            drawLiveFramePreview(video, f);
+            $('frameRenderBadge').textContent = `動画シーク #${idx}`;
+        }
+
+        // ===== 速度波形グラフ描画 =====
+        function drawSpeedGraph() {
+            const canvas = $('speedGraphCanvas');
+            const rect = canvas.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            const w = Math.max(300, Math.round(rect.width * dpr));
+            const h = Math.max(150, Math.round(rect.height * dpr));
+            if (canvas.width !== w || canvas.height !== h) {
+                canvas.width = w;
+                canvas.height = h;
+            }
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, w, h);
+
+            if (!State.frames.length || !State.result?.series) return;
+            const frames = State.frames;
+            const speeds = State.result.series.speeds;
+            const pad = { l: 46 * dpr, r: 16 * dpr, t: 14 * dpr, b: 24 * dpr };
+            const pw = w - pad.l - pad.r;
+            const ph = h - pad.t - pad.b;
+
+            const finite = speeds.filter(Number.isFinite);
+            const maxSpd = Math.max(1, ...(finite.length ? finite : [1])) * 1.08;
+            const maxIdx = Math.max(1, frames.length - 1);
+            const xOf = i => pad.l + (i / maxIdx) * pw;
+            const yOf = v => pad.t + ph - clamp(v / maxSpd, 0, 1) * ph;
+
+            // 選択打突区間の背景ハイライト
+            if (Number.isFinite(State.startFrame) && Number.isFinite(State.endFrame)) {
+                const sx = xOf(State.startFrame), ex = xOf(State.endFrame);
+                ctx.fillStyle = 'rgba(14, 165, 233, 0.10)';
+                ctx.fillRect(sx, pad.t, Math.max(2, ex - sx), ph);
+            }
+
+            // グリッド線
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 1 * dpr;
+            ctx.fillStyle = '#64748b';
+            ctx.font = `${10 * dpr}px ui-monospace, monospace`;
+            for (let g = 0; g <= 2; g++) {
+                const val = (maxSpd * g) / 2;
+                const y = yOf(val);
+                ctx.beginPath();
+                ctx.moveTo(pad.l, y);
+                ctx.lineTo(pad.l + pw, y);
+                ctx.stroke();
+                ctx.fillText(val.toFixed(1), 6 * dpr, y + 3 * dpr);
+            }
+
+            // 開始・終了速度閾値ライン
+            const peakSpd = Number.isFinite(State.peakFrame) ? Number(speeds[State.peakFrame] || 0) : 0;
+            if (peakSpd > 0) {
+                const params = readParamsFromUi();
+                const startTh = peakSpd * (params.startRatioPercent / 100);
+                const ep = tapeEndProfile(State.effectiveFps, params.tapeEndMode, params.customEndPercent);
+                const endTh = peakSpd * (ep.percent / 100);
+
+                ctx.save();
+                ctx.setLineDash([4 * dpr, 4 * dpr]);
+                ctx.strokeStyle = 'rgba(37, 99, 235, 0.55)';
+                ctx.beginPath(); ctx.moveTo(pad.l, yOf(startTh)); ctx.lineTo(pad.l + pw, yOf(startTh)); ctx.stroke();
+                ctx.strokeStyle = 'rgba(220, 38, 38, 0.55)';
+                ctx.beginPath(); ctx.moveTo(pad.l, yOf(endTh)); ctx.lineTo(pad.l + pw, yOf(endTh)); ctx.stroke();
+                ctx.restore();
+            }
+
+            // 速度波形
+            ctx.strokeStyle = '#0284c7';
+            ctx.lineWidth = 2 * dpr;
+            ctx.beginPath();
+            let pen = false;
+            for (let i = 0; i < speeds.length; i++) {
+                const v = speeds[i];
+                if (!Number.isFinite(v)) { pen = false; continue; }
+                const x = xOf(i), y = yOf(v);
+                if (!pen) { ctx.moveTo(x, y); pen = true; }
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            // 開始 / 最高速 / 終了 / 現在フレーム縦線
+            const drawVLine = (frameIdx, color, dashed) => {
+                if (!Number.isFinite(frameIdx)) return;
+                const x = xOf(frameIdx);
+                ctx.save();
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 2 * dpr;
+                if (dashed) ctx.setLineDash([5 * dpr, 3 * dpr]);
+                ctx.beginPath();
+                ctx.moveTo(x, pad.t);
+                ctx.lineTo(x, pad.t + ph);
+                ctx.stroke();
+                ctx.restore();
+            };
+            drawVLine(State.startFrame, '#2563eb', true);
+            drawVLine(State.peakFrame, '#d97706', false);
+            drawVLine(State.endFrame, '#dc2626', true);
+            drawVLine(State.currentFrame, '#0f172a', false);
+
+            // 横軸時刻目盛り
+            const totalMs = frames[frames.length - 1]?.timeMs || 0;
+            ctx.fillStyle = '#475569';
+            ctx.fillText('0 ms', pad.l, h - 6 * dpr);
+            const midText = `${Math.round(totalMs / 2)} ms`;
+            ctx.fillText(midText, pad.l + pw / 2 - 16 * dpr, h - 6 * dpr);
+            const endText = `${Math.round(totalMs)} ms`;
+            ctx.fillText(endText, pad.l + pw - 38 * dpr, h - 6 * dpr);
+        }
+
+        // ===== スロー再生 =====
+        function stopPlayback() {
+            State.playing = false;
+            if (State.playTimer) {
+                clearTimeout(State.playTimer);
+                State.playTimer = null;
+            }
+            const btn = $('playToggleBtn');
+            if (btn) btn.innerHTML = '<i class="fa-solid fa-play"></i>';
+        }
+
+        function togglePlayback() {
+            if (!State.frames.length) return;
+            if (State.playing) {
+                stopPlayback();
+                return;
+            }
+            State.playing = true;
+            $('playToggleBtn').innerHTML = '<i class="fa-solid fa-pause"></i>';
+            const endIdx = Number.isFinite(State.endFrame) && State.currentFrame < State.endFrame
+                ? State.endFrame
+                : State.frames.length - 1;
+            if (State.currentFrame >= endIdx) {
+                State.currentFrame = Number.isFinite(State.startFrame) ? State.startFrame : 0;
+            }
+            const stepLoop = async () => {
+                if (!State.playing) return;
+                const rate = clamp(Number($('playRateSelect').value || 0.25), 0.05, 2);
+                const next = State.currentFrame + 1;
+                if (next > endIdx) {
+                    await setCurrentFrame(endIdx);
+                    stopPlayback();
+                    return;
+                }
+                const dtRealMs = Math.max(4, (State.frames[next].rawTimeMs - State.frames[State.currentFrame].rawTimeMs) / rate);
+                await setCurrentFrame(next);
+                if (State.playing) State.playTimer = setTimeout(stepLoop, dtRealMs);
+            };
+            stepLoop();
+        }
+
+        // ===== 条件比較ログ & CSV出力 =====
+        function recordCurrentConditionToComparison() {
+            if (!State.frames.length || !State.result) return;
+            const p = readParamsFromUi();
+            const ep = tapeEndProfile(State.effectiveFps, p.tapeEndMode, p.customEndPercent);
+            const sf = Number.isFinite(State.startFrame) ? State.frames[State.startFrame] : null;
+            const ef = Number.isFinite(State.endFrame) ? State.frames[State.endFrame] : null;
+            const durMs = (sf && ef && State.endFrame > State.startFrame)
+                ? Math.round((ef.timeMs - sf.timeMs) * 10) / 10
+                : null;
+            const strike = currentSelectedStrike();
+            const isDefault = p.tapeColor === 'yellow' && p.hueWindowMode === 'thesis'
+                && p.tapeHueTolerance === 24 && Math.abs(p.tapeSaturationMin - 0.35) < 0.005
+                && Math.abs(p.tapeValueMin - 0.65) < 0.005 && p.tapeMinPixels === 8
+                && Math.abs(p.startRatioPercent - 3.0) < 0.05 && Math.abs(p.startMs - 12.5) < 0.05
+                && p.tapeEndMode === 'fps';
+
+            State.comparisons.push({
+                no: State.comparisons.length + 1,
+                fileName: State.file?.name || '動画',
+                note: isDefault ? '卒研デフォルト' : '比較変更条件',
+                hueDesc: (p.tapeColor === 'yellow' && p.hueWindowMode === 'thesis')
+                    ? `黄(卒研窓±${p.tapeHueTolerance}°)`
+                    : `${p.tapeColor}(${p.hueCenter}°±${p.tapeHueTolerance}°)`,
+                svDesc: `S≥${Math.round(p.tapeSaturationMin * 100)}% / V≥${Math.round(p.tapeValueMin * 100)}%`,
+                minPx: p.tapeMinPixels,
+                ruleDesc: `開始${p.startRatioPercent.toFixed(1)}%(${p.startMs}ms) / 終了${ep.percent}%`,
+                hitRatePct: Math.round(State.result.series.hitRate * 100),
+                framesDesc: `#${State.startFrame ?? '-'} → #${State.peakFrame ?? '-'} → #${State.endFrame ?? '-'}`,
+                durationMs: durMs,
+                verdict: State.manualAdjusted ? '手動補正' : (strike && !strike.rejected ? 'OK' : (strike?.validationReason || State.result.reason))
+            });
+            renderComparisonTable();
+        }
+
+        function renderComparisonTable() {
+            const tbody = $('compareTableBody');
+            const has = State.comparisons.length > 0;
+            $('exportCompareCsvBtn').disabled = !has;
+            $('clearCompareBtn').disabled = !has;
+            if (!has) {
+                tbody.innerHTML = '<tr><td colspan="10" class="text-center text-slate-400 py-6 font-sans">条件を記録するとここに比較一覧が表示されます。</td></tr>';
+                return;
+            }
+            tbody.innerHTML = State.comparisons.map(row => `
+                <tr>
+                    <td class="font-bold">${row.no}</td>
+                    <td class="font-sans"><span class="font-bold text-slate-800">${row.note}</span> <span class="text-slate-400 text-[11px]">(${row.fileName})</span></td>
+                    <td>${row.hueDesc}</td>
+                    <td>${row.svDesc}</td>
+                    <td>${row.minPx}px</td>
+                    <td>${row.ruleDesc}</td>
+                    <td class="font-bold text-emerald-700">${row.hitRatePct}%</td>
+                    <td>${row.framesDesc}</td>
+                    <td class="font-bold text-sky-700 text-sm">${row.durationMs !== null ? `${row.durationMs.toFixed(1)} ms` : '---'}</td>
+                    <td class="font-sans font-bold ${row.verdict === 'OK' ? 'text-emerald-700' : 'text-amber-700'}">${row.verdict}</td>
+                </tr>
+            `).join('');
+        }
+
+        function downloadCsv(filename, csvText) {
+            const blob = new Blob(['\uFEFF' + csvText], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        function exportFramesCsv() {
+            if (!State.frames.length || !State.result) return;
+            const p = readParamsFromUi();
+            const lines = [
+                `# ファイル,${State.file?.name || ''}`,
+                `# 実効FPS,${State.effectiveFps.toFixed(2)},スロー倍率,${State.slowFactor}`,
+                `# 色条件,${p.tapeColor},H=${p.hueCenter},許容=${p.tapeHueTolerance},S_min=${p.tapeSaturationMin},V_min=${p.tapeValueMin},minPixels=${p.tapeMinPixels}`,
+                `# 判定区間,開始=#${State.startFrame},最高速=#${State.peakFrame},終了=#${State.endFrame}`,
+                'frame,time_ms,raw_time_ms,detected,x_norm,y_norm,blob_pixels,confidence,matched_hsv_pixels,speed_mps_est,marker'
+            ];
+            State.frames.forEach((f, i) => {
+                const spd = State.result.series.speeds[i];
+                const marker = i === State.startFrame ? 'START' : (i === State.peakFrame ? 'PEAK' : (i === State.endFrame ? 'END' : ''));
+                lines.push([
+                    i,
+                    f.timeMs.toFixed(3),
+                    f.rawTimeMs.toFixed(3),
+                    f.tapePoint ? 1 : 0,
+                    f.tapePoint ? f.tapePoint.x.toFixed(5) : '',
+                    f.tapePoint ? f.tapePoint.y.toFixed(5) : '',
+                    f.pixelCount || 0,
+                    (f.tapeConfidence || 0).toFixed(3),
+                    f.matchedPixels || 0,
+                    Number.isFinite(spd) ? spd.toFixed(4) : '',
+                    marker
+                ].join(','));
+            });
+            downloadCsv(`tape_frames_${Date.now()}.csv`, lines.join('\n'));
+        }
+
+        function exportComparisonCsv() {
+            if (!State.comparisons.length) return;
+            const lines = ['No,条件区分,ファイル名,色・色相窓,彩度・明度下限,最小画素数,区間閾値,検出率(%),フレーム(開始->最高速->終了),打突時間(ms),判定'];
+            State.comparisons.forEach(r => {
+                lines.push([
+                    r.no, `"${r.note}"`, `"${r.fileName}"`, `"${r.hueDesc}"`, `"${r.svDesc}"`,
+                    r.minPx, `"${r.ruleDesc}"`, r.hitRatePct, `"${r.framesDesc}"`,
+                    r.durationMs !== null ? r.durationMs.toFixed(1) : '', `"${r.verdict}"`
+                ].join(','));
+            });
+            downloadCsv(`tape_condition_comparison_${Date.now()}.csv`, lines.join('\n'));
+        }
+
+        // ===== イベント束ね =====
+        $('tapeVideoInput').addEventListener('change', e => loadVideoFile(e.target.files?.[0]));
+        const dz = $('dropZone');
+        ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('dragover'); }));
+        ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('dragover'); }));
+        dz.addEventListener('drop', e => {
+            const f = e.dataTransfer?.files?.[0];
+            if (f) loadVideoFile(f);
+        });
+
+        $('slowFactorSelect').addEventListener('change', () => {
+            readSlowFactor();
+            if (State.frames.length) rerunTimingOnly();
+        });
+        ['captureFpsInput', 'playbackFpsInput'].forEach(id => $(id).addEventListener('change', () => {
+            readSlowFactor();
+            if (State.frames.length) rerunTimingOnly();
+        }));
+
+        $('tapeColorSelect').addEventListener('change', e => {
+            const c = e.target.value;
+            if (c !== 'custom') {
+                $('hueCenterSlider').value = String(getTapeHue(c));
+                $('saturationMinSlider').value = String(defaultSaturationForColor(c));
+                $('hueWindowModeSelect').value = c === 'yellow' ? 'thesis' : 'symmetric';
+            } else {
+                $('hueWindowModeSelect').value = 'symmetric';
+            }
+            updateParamBadges();
+            renderCurrentFrame();
+        });
+
+        // HSV系スライダー操作時は現在フレームのマスクをリアルタイム更新
+        ['hueCenterSlider', 'hueWindowModeSelect', 'hueToleranceSlider', 'saturationMinSlider', 'valueMinSlider',
+            'minPixelsSlider', 'maxPixelsSlider', 'maxBoxSlider', 'yellowShapeGuardToggle', 'ambiguityRatioSlider', 'minConfidenceSlider'
+        ].forEach(id => {
+            $(id).addEventListener('input', () => {
+                if (id === 'hueCenterSlider' && $('tapeColorSelect').value !== 'custom') {
+                    const currentPresetHue = getTapeHue($('tapeColorSelect').value);
+                    if (Number($('hueCenterSlider').value) !== currentPresetHue) {
+                        $('tapeColorSelect').value = 'custom';
+                        $('hueWindowModeSelect').value = 'symmetric';
+                    }
+                }
+                updateParamBadges();
+                renderCurrentFrame();
+            });
+        });
+
+        // 区間判定系パラメータ変更時は全フレーム速度系列から即時(<5ms)再判定
+        ['strikeTimingModeSelect', 'smoothingModeSelect', 'startRatioSlider', 'startMsSlider',
+            'endModeSelect', 'customEndPercentSlider', 'interpGapMsSlider'
+        ].forEach(id => {
+            $(id).addEventListener('input', () => {
+                updateParamBadges();
+                if (State.frames.length) rerunTimingOnly();
+            });
+        });
+
+        $('runAnalysisBtn').addEventListener('click', runFullVideoTapeAnalysis);
+        $('reanalyzeHsvBtn').addEventListener('click', rerunFromCachedPixels);
+        $('resetDefaultsBtn').addEventListener('click', resetParamsToDefaults);
+        $('recordComparisonBtn').addEventListener('click', recordCurrentConditionToComparison);
+        $('exportFramesCsvBtn').addEventListener('click', exportFramesCsv);
+        $('exportCompareCsvBtn').addEventListener('click', exportComparisonCsv);
+        $('clearCompareBtn').addEventListener('click', () => { State.comparisons = []; renderComparisonTable(); });
+
+        document.querySelectorAll('[data-view-mode]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                State.viewMode = btn.dataset.viewMode;
+                document.querySelectorAll('[data-view-mode]').forEach(b => b.classList.toggle('active', b === btn));
+                renderCurrentFrame();
+            });
+        });
+        ['showTrailToggle', 'showCandidatesToggle'].forEach(id => $(id).addEventListener('change', renderCurrentFrame));
+
+        // プレビュークリックで画素スポイト計測
+        $('previewCanvas').addEventListener('click', e => {
+            const raw = State.lastRawImageData;
+            if (!raw) return;
+            const canvas = $('previewCanvas');
+            const rect = canvas.getBoundingClientRect();
+            const scaleRatio = Math.min(rect.width / raw.width, rect.height / raw.height);
+            const drawW = raw.width * scaleRatio;
+            const drawH = raw.height * scaleRatio;
+            const offX = (rect.width - drawW) / 2;
+            const offY = (rect.height - drawH) / 2;
+            const px = clamp(Math.floor(((e.clientX - rect.left) - offX) / scaleRatio), 0, raw.width - 1);
+            const py = clamp(Math.floor(((e.clientY - rect.top) - offY) / scaleRatio), 0, raw.height - 1);
+            const idx = (py * raw.width + px) * 4;
+            const r = raw.data[idx], g = raw.data[idx + 1], b = raw.data[idx + 2];
+            const hsv = hsvFromRgb(r, g, b);
+            const check = matchesTapeHsv(hsv, readParamsFromUi());
+            State.pickedHue = Math.round(hsv.h);
+            $('pickedSwatch').style.background = `rgb(${r}, ${g}, ${b})`;
+            $('pickedPixelInfo').textContent =
+                `座標(${px}, ${py}) RGB(${r},${g},${b}) → H=${hsv.h.toFixed(1)}° / S=${(hsv.s * 100).toFixed(1)}% / V=${(hsv.v * 100).toFixed(1)}% 【${check.reason}】`;
+            $('applyPickedHueBtn').disabled = false;
+        });
+
+        $('applyPickedHueBtn').addEventListener('click', () => {
+            if (State.pickedHue === null) return;
+            $('tapeColorSelect').value = 'custom';
+            $('hueWindowModeSelect').value = 'symmetric';
+            $('hueCenterSlider').value = String(State.pickedHue);
+            updateParamBadges();
+            renderCurrentFrame();
+        });
+
+        document.querySelectorAll('[data-step]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                stopPlayback();
+                setCurrentFrame(State.currentFrame + Number(btn.dataset.step || 0));
+            });
+        });
+        $('playToggleBtn').addEventListener('click', togglePlayback);
+        $('frameSlider').addEventListener('input', e => {
+            stopPlayback();
+            setCurrentFrame(Number(e.target.value || 0));
+        });
+        $('jumpStartBtn').addEventListener('click', () => { stopPlayback(); if (Number.isFinite(State.startFrame)) setCurrentFrame(State.startFrame); });
+        $('jumpPeakBtn').addEventListener('click', () => { stopPlayback(); if (Number.isFinite(State.peakFrame)) setCurrentFrame(State.peakFrame); });
+        $('jumpEndBtn').addEventListener('click', () => { stopPlayback(); if (Number.isFinite(State.endFrame)) setCurrentFrame(State.endFrame); });
+
+        $('setStartHereBtn').addEventListener('click', () => {
+            if (!State.frames.length) return;
+            stopPlayback();
+            State.startFrame = State.currentFrame;
+            if (State.endFrame <= State.startFrame) State.endFrame = Math.min(State.frames.length - 1, State.startFrame + 1);
+            State.manualAdjusted = true;
+            recomputePeakInsideRange();
+            updateAllReadouts();
+        });
+        $('setEndHereBtn').addEventListener('click', () => {
+            if (!State.frames.length) return;
+            stopPlayback();
+            State.endFrame = State.currentFrame;
+            if (State.startFrame >= State.endFrame) State.startFrame = Math.max(0, State.endFrame - 1);
+            State.manualAdjusted = true;
+            recomputePeakInsideRange();
+            updateAllReadouts();
+        });
+
+        $('strikeSelectorBar').addEventListener('click', e => {
+            const btn = e.target.closest('[data-strike-kind]');
+            if (!btn) return;
+            stopPlayback();
+            applyStrikeRef({
+                rejected: btn.dataset.strikeKind === 'rejected',
+                index: Number(btn.dataset.strikeIdx || 0)
+            }, true);
+        });
+
+        $('speedGraphCanvas').addEventListener('click', e => {
+            if (!State.frames.length) return;
+            const rect = $('speedGraphCanvas').getBoundingClientRect();
+            const padL = 46, padR = 16;
+            const ratio = clamp((e.clientX - rect.left - padL) / Math.max(1, rect.width - padL - padR), 0, 1);
+            stopPlayback();
+            setCurrentFrame(Math.round(ratio * (State.frames.length - 1)));
+        });
+
+        window.addEventListener('resize', () => { if (State.frames.length) drawSpeedGraph(); });
+        updateParamBadges();
+    })(typeof window !== 'undefined' ? window : globalThis);
+    </script>
+</body>
+</html>
