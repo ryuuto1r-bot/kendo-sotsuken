@@ -16,7 +16,7 @@ const APP_SHELL = [
   './icon.svg',
   './assets/app-tailwind.css?v=163',
   './video-editor-runtime.js?v=20261005',
-  './video-editor.css?v=20261207-ui4',
+  './video-editor.css?v=20261214-ui5',
   './ui-simple.css?v=20261116-ui3',
   './vendor/fontawesome/css/all.min.css',
   './vendor/mp4box/mp4box.all.mjs',

@@ -24,7 +24,7 @@ const context = vm.createContext({
     videoFormalMaxDurationMs: () => 2000
 });
 const names = ['percentile', 'imagePlaneAspect', 'imagePlaneDistance', 'getMetricLandmark', 'VisibilityAdaptiveFilter3D', 'videoSlowMotionFactorForData',
-    'videoFrameStepMs', 'videoStrikeValidationTarget', 'normalizeVideoStrikeBuckets', 'toFiniteOrNull', 'averageNumber',
+    'videoFrameStepMs', 'videoStrikeValidationTarget', 'normalizeVideoStrikeBuckets', 'videoIntervalsOverlap', 'toFiniteOrNull', 'averageNumber',
     'interpolateVideoLandmarkSet', 'interpolatedCoarseVideoFrame', 'videoRawMsFromFrame'];
 vm.runInContext(names.map(declaration).join('\n') + '\nthis.Filter = VisibilityAdaptiveFilter3D;', context);
 const frames = [0, 0, 4.167, 8.334, 12.501, 100].map(timeMs => ({ timeMs }));

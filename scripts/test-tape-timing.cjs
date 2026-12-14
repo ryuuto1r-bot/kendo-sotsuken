@@ -30,7 +30,7 @@ function loadTimingCore(filename = path.join(__dirname, '..', 'index.html')) {
         'videoTapeYNear', 'videoTapeDescentRatio', 'videoShinaiProgressAngle',
         'tapeEndProfile', 'tapeEndLabel', 'refineTapeStrikeWindowByAngle', 'resolveTapeStrikeWindow', 'videoTapeRuleLabel',
         'resolveVideoStrikeWindow', 'videoPeakProminence', 'isVideoDownwardStrikeCandidate',
-        'detectVideoStrikes', 'hasObservedTapeDescent', 'isObservedRaisingPeak', 'normalizeVideoStrikeBuckets', 'videoStrikeValidationTarget',
+        'detectVideoStrikes', 'hasObservedTapeDescent', 'isObservedRaisingPeak', 'normalizeVideoStrikeBuckets', 'videoStrikeValidationTarget', 'videoIntervalsOverlap',
         'validateVideoStrikeSummary', 'hasReliableDirectShinaiTiming', 'maxReasonableSpeedForSource',
         'normalizeMs', 'segmentAverage', 'scoreVideoStrike', 'summarizeVideoStrike', 'buildRejectedVideoStrike',
         'metricsForVideoSource', 'chooseOfficialMetrics', 'chooseOfficialSpeed', 'videoFrameSpeed', 'videoWristScreenY',
