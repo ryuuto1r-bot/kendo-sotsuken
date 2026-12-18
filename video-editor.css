@@ -335,7 +335,7 @@ html body.measurement-simple[data-active-tab="video"][data-video-step="report"] 
     #videoStep-correct.video-editor-v2 .ve-transport { gap: 6px; }
     #videoStep-correct.video-editor-v2 .ve-timeline { padding-top: 3px; }
     #videoStep-correct.video-editor-v2 .ve-timeline-head { gap: 7px; }
-    #videoStep-correct.video-editor-v2 .ve-timeline-head select { min-height: 34px; padding: 2px 4px; }
+    #videoStep-correct.video-editor-v2 .ve-timeline-head select { height: 34px; min-height: 34px; line-height: 1.25; padding: 6px; }
     #videoStep-correct.video-editor-v2 .ve-jump-markers { gap: 4px; }
     #videoStep-correct.video-editor-v2 .ve-jump-markers button { padding: 3px; gap: 4px; font-size: 12px; }
     #videoStep-correct.video-editor-v2 .ve-jump-markers i { display: none; }
@@ -371,10 +371,11 @@ html body.measurement-simple[data-active-tab="video"][data-video-step="report"] 
     #videoStep-correct.video-editor-v2 .ve-overlays { gap: 7px; }
     #videoStep-correct.video-editor-v2 .ve-overlays label { font-size: 11px; gap: 4px; }
     #videoStep-correct.video-editor-v2 .ve-play-group button:not(.video-editor-marker) { min-width: 34px; width: 34px; }
-    #videoStep-correct.video-editor-v2 .ve-transport { display: grid; grid-template-columns: auto minmax(0, 1fr) 55px 26px; gap: 4px; }
+    #videoStep-correct.video-editor-v2 .ve-transport { display: grid; grid-template-columns: auto minmax(0, 1fr) 60px 26px; align-items: center; gap: 4px; }
     #videoStep-correct.video-editor-v2 .ve-position { min-width: 0; }
     #videoStep-correct.video-editor-v2 .ve-position small { font-size: 10px; }
-    #videoStep-correct.video-editor-v2 .ve-transport .ve-rate select { width: 55px; font-size: 12px; padding: 0; }
+    #videoStep-correct.video-editor-v2 .ve-transport .ve-rate { min-height: 34px; }
+    #videoStep-correct.video-editor-v2 .ve-transport .ve-rate select { width: 60px; height: 34px; min-height: 34px; font-size: 12px; line-height: 1.25; padding: 6px 4px; }
     #videoStep-correct.video-editor-v2 .ve-signal-label { display: none; }
     #videoStep-correct.video-editor-v2 .ve-loop { gap: 3px; flex-direction: column; line-height: 1; justify-content: center; }
     #videoStep-correct.video-editor-v2 .ve-marker small { flex-basis: 100%; }

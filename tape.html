@@ -458,8 +458,8 @@
                         <div id="videoMetaStatus" class="mt-2 text-[11px] text-sky-900 font-bold">ドラッグ＆ドロップでも読み込めます</div>
                     </div>
 
-                    <div class="grid grid-cols-2 gap-2 mt-3">
-                        <label class="text-xs font-bold text-slate-700">解析FPS
+                    <div class="mt-3">
+                        <label class="text-xs font-bold text-slate-700 block">動画の撮影・解析FPS
                             <select id="analysisFpsSelect" class="mt-1">
                                 <option value="30">30 fps</option>
                                 <option value="60" selected>60 fps</option>
@@ -467,23 +467,20 @@
                                 <option value="240">240 fps</option>
                             </select>
                         </label>
-                        <label class="text-xs font-bold text-slate-700">スロー撮影倍率
-                            <select id="slowFactorSelect" class="mt-1">
-                                <option value="1" selected>通常（1倍）</option>
-                                <option value="2">2倍（120→60）</option>
-                                <option value="4">4倍（240→60 / 120→30）</option>
-                                <option value="8">8倍（240→30）</option>
-                                <option value="custom">撮影/再生FPS指定</option>
-                            </select>
-                        </label>
                     </div>
-                    <div id="customSlowRow" class="hidden grid grid-cols-2 gap-2 mt-2">
-                        <label class="text-xs font-bold text-slate-700">撮影FPS
-                            <input id="captureFpsInput" type="number" min="30" max="960" step="1" value="240" class="mt-1 font-mono-num">
-                        </label>
-                        <label class="text-xs font-bold text-slate-700">再生FPS
-                            <input id="playbackFpsInput" type="number" min="1" max="240" step="1" value="30" class="mt-1 font-mono-num">
-                        </label>
+                    <div class="hidden" aria-hidden="true">
+                        <select id="slowFactorSelect" tabindex="-1">
+                            <option value="auto" selected>自動</option>
+                            <option value="1">1</option>
+                            <option value="2">2</option>
+                            <option value="4">4</option>
+                            <option value="8">8</option>
+                            <option value="custom">custom</option>
+                        </select>
+                        <div id="customSlowRow" class="hidden grid grid-cols-2 gap-2 mt-2">
+                            <input id="captureFpsInput" type="number" min="30" max="960" step="1" value="240" tabindex="-1">
+                            <input id="playbackFpsInput" type="number" min="1" max="240" step="1" value="30" tabindex="-1">
+                        </div>
                     </div>
 
                     <div class="mt-2.5 pt-2.5 border-t border-slate-200">
@@ -1572,9 +1569,19 @@
             };
         }
 
-        function readSlowFactor() {
+        function readSlowFactor(nativeFpsHint = null) {
             const mode = $('slowFactorSelect').value;
             $('customSlowRow').classList.toggle('hidden', mode !== 'custom');
+            if (mode === 'auto') {
+                const selectedFps = Number($('analysisFpsSelect')?.value || 60);
+                const nf = Number(nativeFpsHint ?? State.containerNativeFps ?? 0);
+                if (selectedFps >= 120 && Number.isFinite(nf) && nf > 0 && nf <= 65 && selectedFps > nf * 1.5) {
+                    const raw = selectedFps / nf;
+                    const known = [2, 4, 8].reduce((best, v) => Math.abs(v - raw) < Math.abs(best - raw) ? v : best, 2);
+                    return Math.abs(known - raw) / known <= 0.12 ? known : clamp(raw, 1, 16);
+                }
+                return 1;
+            }
             if (mode !== 'custom') return clamp(Number(mode || 1), 1, 16);
             const cap = Math.max(1, Number($('captureFpsInput').value || 240));
             const play = Math.max(1, Number($('playbackFpsInput').value || 30));
@@ -2006,7 +2013,9 @@
                     const sh = Math.max(1, Math.round(wc.displayHeight * scale));
                     State.scanWidth = sw;
                     State.scanHeight = sh;
+                    State.containerNativeFps = wc.nativeFps;
                     State.nativeFps = wc.nativeFps;
+                    State.slowFactor = readSlowFactor(wc.nativeFps);
                     State.effectiveFps = wc.nativeFps * State.slowFactor;
 
                     const wcTotalMs = Math.max(50, (wc.presentation[wc.presentation.length - 1].timestampUs - wc.firstTimestampUs + wc.presentation[wc.presentation.length - 1].durationUs) / 1000);
@@ -2125,7 +2134,9 @@
                     const sh = Math.max(1, Math.round((video.videoHeight || 360) * scale));
                     State.scanWidth = sw;
                     State.scanHeight = sh;
+                    State.containerNativeFps = 0;
                     State.nativeFps = (totalFrames - 1) / spanDur;
+                    State.slowFactor = readSlowFactor(0);
                     State.effectiveFps = State.nativeFps * State.slowFactor;
 
                     const canCacheAll = totalFrames <= MAX_CACHE_FRAMES;
@@ -2715,11 +2726,7 @@
             if (f) loadVideoFile(f);
         });
 
-        $('slowFactorSelect').addEventListener('change', () => {
-            readSlowFactor();
-            if (State.frames.length) rerunTimingOnly();
-        });
-        ['captureFpsInput', 'playbackFpsInput'].forEach(id => $(id).addEventListener('change', () => {
+        ['analysisFpsSelect', 'slowFactorSelect', 'captureFpsInput', 'playbackFpsInput'].forEach(id => $(id).addEventListener('change', () => {
             readSlowFactor();
             if (State.frames.length) rerunTimingOnly();
         }));

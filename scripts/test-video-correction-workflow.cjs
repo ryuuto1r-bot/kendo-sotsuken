@@ -179,3 +179,129 @@ test('re-edit updates only its linked record; undo and an unrelated reused id ca
     assert.equal(state.records[0].recordedAt, 'unrelated');
     assert.deepEqual(syncs, [1, 1, 2]);
 });
+
+test('mode toggle round-trip preserves per-mode edits, undo stacks and record links without cross-overwriting', () => {
+    const extraFns = [
+        'videoEditSnapshot', 'restoreVideoEditSnapshot', 'videoModeWorkspaceKey',
+        'syncVideoModeTimingSeries', 'switchVideoHandModeWorkspace', 'redetectVideoRanges', 'markVideoTimingAuto'
+    ].map(name => {
+        const start = html.indexOf('        function ' + name + '(');
+        const end = html.indexOf('\n        }', start);
+        assert.ok(start >= 0 && end > start, name);
+        return html.slice(start, end + 10);
+    }).join('\n');
+
+    const { ctx, state, data } = setup();
+    data.handSwingMode = false;
+    data.officialSpeedSource = 'tape';
+    data.strikeMode = 'multi';
+    ctx.VIDEO_TAPE_RULE = { id: 'tip-first-threshold-v3' };
+    ctx.Params = { videoStrikeSensitivity: 'normal', strikeTimingMode: 'full-motion', officialSpeedSource: 'tape', targetFps: 240 };
+    ctx.clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+    ctx.cloneVideoEditPayload = v => structuredClone(v);
+    ctx.strikeTimingModeOf = () => 'full-motion';
+    ctx.videoEffectiveTimingFps = (_d, fps) => fps;
+    ctx.tapeEndProfile = fps => ({ effectiveFps: fps, percent: 2.5 });
+    ctx.buildTapeTimingSeries = d => ({ reliable: true, speeds: d.frames.map((_f, idx) => idx * 0.25) });
+    ctx.normalizeVideoStrikeBuckets = d => {
+        // Mirror real bucket check: sword strikes lose promotion if videoTapeTimingRule was left null
+        if (!d.handSwingMode && d.videoTapeTimingRule !== 'tip-first-threshold-v3') {
+            d.rejectedStrikes = d.strikes.splice(0).map(s => ({ ...s, rejected: true }));
+        }
+    };
+    ctx.recomputeVideoAnalysisResult = () => {};
+    ctx.updateVideoEditUndoRedoButtons = () => {};
+    ctx.updateVideoReportSummary = () => {};
+    ctx.drawVideoAnalysisFrame = () => {};
+    ctx.safeText = () => {};
+    ctx.detectVideoStrikes = d => {
+        ctx.syncVideoModeTimingSeries(d);
+        return d.handSwingMode
+            ? [{ startFrame: 14, peakFrame: 18, endFrame: 22, manualAdjusted: false }]
+            : [{ startFrame: 1, peakFrame: 5, endFrame: 8, manualAdjusted: false }];
+    };
+    vm.runInContext(extraFns, ctx);
+    ctx.syncVideoModeTimingSeries(data);
+
+    // Confirm and link a sword record (#2..#9), plus an undo snapshot
+    data.startFrame = 2;
+    data.endFrame = 9;
+    data.strikes[0].startFrame = 2;
+    data.strikes[0].endFrame = 9;
+    data.strikes[0].manualAdjusted = true;
+    const savedSword = ctx.saveVideoStrikeAsRecord(0);
+    assert.equal(savedSword.id, 1);
+    state.videoEditUndoStack.push(ctx.videoEditSnapshot('sword-undo'));
+
+    // Switch sword -> hand: isolated unconfirmed hand range, unlinked from sword record, tape series cleared
+    ctx.Params.officialSpeedSource = 'wrist';
+    ctx.switchVideoHandModeWorkspace(data, false, true);
+    assert.equal(data.handSwingMode, true);
+    assert.equal(data.videoTapeTimingRule, null);
+    assert.equal(data.frames[4].tapeTimingSpeed, null);
+    assert.equal(data.startFrame, 14);
+    assert.equal(data.endFrame, 22);
+    assert.equal(data.savedRecordId, null);
+    assert.equal(state.videoEditUndoStack.length, 0);
+
+    // Switch hand -> sword: restores tape timing series, confirmed sword edits (#2..#9), promotion in data.strikes, record link #1, and undo stack
+    ctx.Params.officialSpeedSource = 'tape';
+    ctx.switchVideoHandModeWorkspace(data, true, false);
+    assert.equal(data.handSwingMode, false);
+    assert.equal(data.videoTapeTimingRule, 'tip-first-threshold-v3');
+    assert.equal(data.frames[4].tapeTimingSpeed, 1);
+    assert.equal(data.strikes.length, 3);
+    assert.equal(data.rejectedStrikes?.length || 0, 0);
+    assert.equal(data.startFrame, 2);
+    assert.equal(data.endFrame, 9);
+    assert.equal(data.savedRecordId, 1);
+    assert.equal(data.manualTimingConfirmed, true);
+    assert.equal(state.videoEditUndoStack.length, 1);
+});
+
+test('single analysis FPS selector automatically infers slow-motion factor without sticky carryover', () => {
+    const fpsFns = [
+        'readVideoSlowMotionSettings', 'updateVideoSlowMotionUi', 'inferVideoSlowMotionFromWebCodecs'
+    ].map(name => {
+        const start = html.indexOf('        function ' + name + '(');
+        const end = html.indexOf('\n        }', start);
+        assert.ok(start >= 0 && end > start, name);
+        return html.slice(start, end + 10);
+    }).join('\n');
+
+    const els = {
+        videoAnalysisFpsSelect: { value: '240' },
+        videoSlowMotionSelect: { value: 'auto' },
+        videoCaptureFpsInput: { value: '240' },
+        videoPlaybackFpsInput: { value: '30' },
+        videoSlowMotionStatus: { textContent: '' },
+        videoSlowMotionCustomControls: { classList: { toggle() {} } }
+    };
+    const fpsCtx = vm.createContext({
+        Params: { targetFps: 240, videoSlowMotionMode: 'auto', videoSlowMotionFactor: 1 },
+        AppState: {},
+        document: { getElementById: id => els[id] || null },
+        clamp: (v, min, max) => Math.max(min, Math.min(max, v))
+    });
+    vm.runInContext(fpsFns, fpsCtx);
+
+    // 1) 240fps selected + 30.08fps slow-motion MP4 (even without Apple QuickTime metadata) -> factor 8
+    const slowRes = fpsCtx.inferVideoSlowMotionFromWebCodecs({ nativeFps: 30.08, highFrameRateSlowMotionIntent: false });
+    assert.equal(slowRes.autoDetected, true);
+    assert.equal(slowRes.settings.factor, 8);
+    assert.equal(els.videoSlowMotionSelect.value, 'auto');
+
+    // 2) 240fps selected + 239.9fps native HFR MOV -> factor 1 (no double division)
+    const nativeHfrRes = fpsCtx.inferVideoSlowMotionFromWebCodecs({ nativeFps: 239.9, highFrameRateSlowMotionIntent: false });
+    assert.equal(nativeHfrRes.autoDetected, false);
+    assert.equal(nativeHfrRes.settings.factor, 1);
+
+    // 3) Switch back to 60fps on a 30fps normal video -> factor 1 (no sticky 8x carryover)
+    els.videoAnalysisFpsSelect.value = '60';
+    fpsCtx.Params.targetFps = 60;
+    fpsCtx.updateVideoSlowMotionUi({ resetAutoFactor: true });
+    const normalRes = fpsCtx.inferVideoSlowMotionFromWebCodecs({ nativeFps: 30.0, highFrameRateSlowMotionIntent: false });
+    assert.equal(normalRes.autoDetected, false);
+    assert.equal(normalRes.settings.factor, 1);
+    assert.equal(els.videoSlowMotionStatus.textContent, '60 fps');
+});

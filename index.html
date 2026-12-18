@@ -5283,9 +5283,7 @@
             display: block !important;
         }
         .video-context-action-bar {
-            position: sticky;
-            bottom: 12px;
-            z-index: 55;
+            position: static;
             display: flex;
             align-items: center;
             justify-content: space-between;
@@ -5294,9 +5292,8 @@
             padding: 12px 14px;
             border: 1px solid #cbd5e1;
             border-radius: 14px;
-            background: rgba(255, 255, 255, .96);
-            box-shadow: 0 16px 40px rgba(15, 23, 42, .14);
-            backdrop-filter: blur(14px);
+            background: rgba(255, 255, 255, .98);
+            box-shadow: 0 6px 20px rgba(15, 23, 42, .08);
         }
         .video-context-action-text {
             color: #475569;
@@ -5599,8 +5596,8 @@
             }
         }
     </style>
-    <link rel="stylesheet" href="./video-editor.css?v=20261214-ui5">
-    <link rel="stylesheet" href="./ui-simple.css?v=20261116-ui3">
+    <link rel="stylesheet" href="./video-editor.css?v=20261218-ui7">
+    <link rel="stylesheet" href="./ui-simple.css?v=20261116-ui5">
     <style>
         .practice-trash { display:inline-grid; place-items:center; width:44px; height:44px; color:#ac3535; border-radius:4px; vertical-align:middle; }
         .practice-trash:hover,.practice-trash:focus-visible { background:#fff0ef; }
@@ -6321,11 +6318,11 @@ service cloud.firestore {
 	                <div id="videoStep-load" class="video-step-panel active space-y-3">
                 <section id="videoSlowMotionCard" class="video-fps-settings" aria-labelledby="videoFpsSettingsTitle">
                     <div class="video-fps-heading">
-                        <h3 id="videoFpsSettingsTitle"><i class="fa-solid fa-clock mr-1" aria-hidden="true"></i>FPS設定</h3>
-                        <span id="videoSlowMotionStatus" role="status">補正なし</span>
+                        <h3 id="videoFpsSettingsTitle"><i class="fa-solid fa-clock mr-1" aria-hidden="true"></i>解析FPS</h3>
+                        <span id="videoSlowMotionStatus" role="status">60 fps</span>
                     </div>
                     <div class="video-fps-fields">
-                        <label for="videoAnalysisFpsSelect">解析FPS
+                        <label for="videoAnalysisFpsSelect">動画の撮影・解析FPS
                             <select id="videoAnalysisFpsSelect">
                                 <option value="30">30 fps</option>
                                 <option value="60" selected>60 fps</option>
@@ -6333,25 +6330,22 @@ service cloud.firestore {
                                 <option value="240">240 fps</option>
                             </select>
                         </label>
-                        <label for="videoSlowMotionSelect">撮影・再生条件
-                            <select id="videoSlowMotionSelect">
-                                <option value="1" selected>通常動画（スロー補正なし）</option>
-                                <option value="2">120 → 60 fps（2倍スロー）</option>
-                                <option value="4">120 → 30 / 240 → 60 fps（4倍）</option>
-                                <option value="8">240 → 30 fps（8倍スロー）</option>
-                                <option value="custom">撮影・再生FPSを指定</option>
-                            </select>
-                        </label>
                     </div>
-                    <div id="videoSlowMotionCustomControls" class="hidden video-fps-custom">
-                        <label for="videoCaptureFpsInput">撮影FPS
-                            <input id="videoCaptureFpsInput" type="number" min="30" max="960" step="1" value="240" inputmode="numeric">
-                        </label>
-                        <label for="videoPlaybackFpsInput">再生FPS
-                            <input id="videoPlaybackFpsInput" type="number" min="1" max="240" step="1" value="30" inputmode="numeric">
-                        </label>
+                    <div class="hidden" aria-hidden="true">
+                        <select id="videoSlowMotionSelect" tabindex="-1">
+                            <option value="auto" selected>自動</option>
+                            <option value="1">通常動画（スロー補正なし）</option>
+                            <option value="2">120 → 60 fps（2倍スロー）</option>
+                            <option value="4">120 → 30 / 240 → 60 fps（4倍）</option>
+                            <option value="8">240 → 30 fps（8倍スロー）</option>
+                            <option value="custom">撮影・再生FPSを指定</option>
+                        </select>
+                        <div id="videoSlowMotionCustomControls" class="hidden video-fps-custom">
+                            <input id="videoCaptureFpsInput" type="number" min="30" max="960" step="1" value="240" inputmode="numeric" tabindex="-1">
+                            <input id="videoPlaybackFpsInput" type="number" min="1" max="240" step="1" value="30" inputmode="numeric" tabindex="-1">
+                        </div>
                     </div>
-                    <p id="videoSlowMotionHint" class="sr-only">通常 / 120→60 / 240→30</p>
+                    <p id="videoSlowMotionHint" class="sr-only">30 / 60 / 120 / 240 fps</p>
                 </section>
 	                <div id="videoFilePickCard" class="video-file-pick-card">
                     <span class="video-file-pick-icon"><i class="fa-solid fa-file-video text-xl"></i></span>
@@ -8091,7 +8085,7 @@ service cloud.firestore {
             shinaiLengthMeters: 1.2,
             cameraDistanceMeters: 2.5,
             targetFps: 60,
-            videoSlowMotionMode: '1',
+            videoSlowMotionMode: 'auto',
             videoSlowMotionFactor: 1,
             videoCaptureFps: 240,
             videoPlaybackFps: 30,
@@ -9245,7 +9239,7 @@ service cloud.firestore {
             Params.shinaiLengthMeters = 1.2;
             Params.cameraDistanceMeters = 2.5;
             Params.targetFps = 60;
-            Params.videoSlowMotionMode = '1';
+            Params.videoSlowMotionMode = 'auto';
             Params.videoSlowMotionFactor = 1;
             Params.videoCaptureFps = 240;
             Params.videoPlaybackFps = 30;
@@ -9314,10 +9308,11 @@ service cloud.firestore {
             if (shinaiTrackingMode) shinaiTrackingMode.value = Params.shinaiTrackingMode;
             if (tapeColor) tapeColor.value = 'yellow';
             if (shinaiExtension) { shinaiExtension.value = Params.shinaiExtension; document.getElementById('valShinaiExtension').innerText = Params.shinaiExtension.toFixed(2); }
+            if (videoAnalysisFps) videoAnalysisFps.value = '60';
             if (videoSlowMotion) videoSlowMotion.value = Params.videoSlowMotionMode;
             if (videoCaptureFps) videoCaptureFps.value = String(Params.videoCaptureFps);
             if (videoPlaybackFps) videoPlaybackFps.value = String(Params.videoPlaybackFps);
-            updateVideoSlowMotionUi();
+            updateVideoSlowMotionUi({ resetAutoFactor: true });
 	            if (angleOverlay) angleOverlay.checked = true;
             if (hasujiOverlay) hasujiOverlay.checked = true;
 	            if (angleTarget) angleTarget.value = 'all';
@@ -9325,7 +9320,6 @@ service cloud.firestore {
             if (angleReference) angleReference.value = 'torso';
             if (videoStrikeMode) videoStrikeMode.value = 'multi';
             if (videoStrikeSensitivity) videoStrikeSensitivity.value = 'normal';
-            if (videoAnalysisFps) videoAnalysisFps.value = '60';
             if (videoAngleOverlay) videoAngleOverlay.checked = true;
             if (videoAngleOverlaySelect) videoAngleOverlaySelect.value = 'rightElbow';
             const videoHasujiOverlayToggle = document.getElementById('videoHasujiOverlayToggle');
@@ -9481,7 +9475,8 @@ service cloud.firestore {
 
         function setHandSwingMode(enabled, options = {}) {
             const next = !!enabled;
-            const changed = next !== isHandSwingMode();
+            const prev = isHandSwingMode();
+            const changed = next !== prev;
             Params.handSwingMode = next;
             Params.officialSpeedSource = next ? 'wrist' : 'tape';
             if (options.persist !== false) safeStorageSet('kendoHandSwingMode', next ? '1' : '0');
@@ -9495,10 +9490,7 @@ service cloud.firestore {
             }
 
             if (changed && options.reanalyze !== false && AppState.videoAnalysis?.frames?.length) {
-                const data = AppState.videoAnalysis;
-                data.officialSpeedSource = Params.officialSpeedSource;
-                data.handSwingMode = next;
-                redetectVideoRanges(data);
+                switchVideoHandModeWorkspace(AppState.videoAnalysis, prev, next);
             }
             if (changed && options.notify !== false) {
                 showToast(next
@@ -12762,13 +12754,18 @@ service cloud.firestore {
             return numeric === null ? '---' : `${numeric} ms`;
         }
 
-        function readVideoSlowMotionSettings() {
+        function readVideoSlowMotionSettings(options = {}) {
             const select = document.getElementById('videoSlowMotionSelect');
-            const mode = select?.value || Params.videoSlowMotionMode || '1';
-            let captureFps = Number(document.getElementById('videoCaptureFpsInput')?.value || Params.videoCaptureFps || 240);
+            const mode = select?.value || Params.videoSlowMotionMode || 'auto';
+            const selectedAnalysisFps = clamp(Number(document.getElementById('videoAnalysisFpsSelect')?.value || Params.targetFps || 60), 30, 240);
+            let captureFps = Number(document.getElementById('videoCaptureFpsInput')?.value || Params.videoCaptureFps || selectedAnalysisFps);
             let playbackFps = Number(document.getElementById('videoPlaybackFpsInput')?.value || Params.videoPlaybackFps || 30);
             let factor = Number(mode);
-            if (mode === 'custom') {
+            if (mode === 'auto') {
+                captureFps = selectedAnalysisFps;
+                factor = options.resetAutoFactor ? 1 : clamp(Number(Params.videoSlowMotionFactor || 1), 1, 16);
+                playbackFps = factor > 1.001 ? Math.max(1, Math.round(captureFps / factor)) : captureFps;
+            } else if (mode === 'custom') {
                 captureFps = clamp(captureFps, 30, 960);
                 playbackFps = clamp(playbackFps, 1, 240);
                 factor = captureFps / playbackFps;
@@ -12786,8 +12783,8 @@ service cloud.firestore {
             return { mode, factor, captureFps, playbackFps };
         }
 
-        function updateVideoSlowMotionUi() {
-            const settings = readVideoSlowMotionSettings();
+        function updateVideoSlowMotionUi(options = {}) {
+            const settings = readVideoSlowMotionSettings(options);
             Params.videoSlowMotionMode = settings.mode;
             Params.videoSlowMotionFactor = settings.factor;
             Params.videoCaptureFps = settings.captureFps;
@@ -12797,8 +12794,8 @@ service cloud.firestore {
             const status = document.getElementById('videoSlowMotionStatus');
             if (status) {
                 status.textContent = settings.factor > 1.001
-                    ? `実時間 ÷${settings.factor.toFixed(settings.factor % 1 ? 2 : 0)}`
-                    : '補正なし';
+                    ? `${settings.captureFps} fps（実時間 ÷${settings.factor.toFixed(settings.factor % 1 ? 2 : 0)}）`
+                    : `${settings.captureFps} fps`;
             }
             const hint = document.getElementById('videoSlowMotionHint');
             if (hint) {
@@ -20231,7 +20228,9 @@ service cloud.firestore {
             setVideoAnalysisFrame(target);
             updateVideoEditUndoRedoButtons();
             scheduleVideoCorrectionDraftSave(data);
-            showToast(direction === 'redo' ? '編集をやり直しました' : '編集を戻しました', 'blue');
+            if (direction !== 'mode-switch') {
+                showToast(direction === 'redo' ? '編集をやり直しました' : '編集を戻しました', 'blue');
+            }
         }
 
         function undoVideoEdit() {
@@ -21522,9 +21521,60 @@ service cloud.firestore {
             return data.strikes;
         }
 
-        function redetectVideoRanges(data) {
+        function videoModeWorkspaceKey(data, handMode = !!data?.handSwingMode) {
+            return [
+                handMode ? 'hand' : 'sword',
+                strikeTimingModeOf(data),
+                data?.strikeMode || AppState.videoStrikeMode || 'multi',
+                Params.videoStrikeSensitivity || 'normal'
+            ].join(':');
+        }
+
+        function syncVideoModeTimingSeries(data) {
+            if (!data?.frames?.length) return null;
+            const fps = data.fps || Params.targetFps || 60;
+            const timingFps = videoEffectiveTimingFps(data, fps);
+            const useTape = (data.officialSpeedSource || Params.officialSpeedSource) === 'tape';
+            const tapeSignal = useTape ? buildTapeTimingSeries(data) : null;
+            data.tapeTiming = tapeSignal;
+            data.videoTapeTimingRule = tapeSignal ? VIDEO_TAPE_RULE.id : null;
+            if (tapeSignal) data.tapeEndMode ??= Params.tapeEndMode || 'fps';
+            data.endProfile = tapeSignal ? tapeEndProfile(timingFps, data.tapeEndMode) : null;
+            data.frames.forEach((frame, i) => { frame.tapeTimingSpeed = tapeSignal ? tapeSignal.speeds[i] : null; });
+            return tapeSignal;
+        }
+
+        function switchVideoHandModeWorkspace(data, prevHandMode, nextHandMode) {
+            if (!data?.frames?.length) return;
+            data.modeWorkspaces = data.modeWorkspaces || {};
+            const prevKey = videoModeWorkspaceKey(data, prevHandMode);
+            const snap = videoEditSnapshot('mode-stash');
+            if (snap) {
+                data.modeWorkspaces[prevKey] = {
+                    snapshot: snap,
+                    undoStack: cloneVideoEditPayload(AppState.videoEditUndoStack || []),
+                    redoStack: cloneVideoEditPayload(AppState.videoEditRedoStack || [])
+                };
+            }
+            data.officialSpeedSource = nextHandMode ? 'wrist' : 'tape';
+            data.handSwingMode = nextHandMode;
+            const nextKey = videoModeWorkspaceKey(data, nextHandMode);
+            const savedWorkspace = data.modeWorkspaces[nextKey];
+            if (savedWorkspace?.snapshot) {
+                syncVideoModeTimingSeries(data);
+                AppState.videoEditUndoStack = cloneVideoEditPayload(savedWorkspace.undoStack || []);
+                AppState.videoEditRedoStack = cloneVideoEditPayload(savedWorkspace.redoStack || []);
+                restoreVideoEditSnapshot(savedWorkspace.snapshot, 'mode-switch');
+                updateVideoReportSummary();
+                return;
+            }
+            redetectVideoRanges(data, { keepModeWorkspaces: true });
+        }
+
+        function redetectVideoRanges(data, options = {}) {
             // A different detection mode must never inherit an older measurement's save target.
             stopVideoSlowPlayback();
+            if (!options.keepModeWorkspaces) data.modeWorkspaces = {};
             markVideoTimingAuto(data);
             data.manualBaseline = null;
             data.currentValidation = null;
@@ -23253,17 +23303,21 @@ service cloud.firestore {
         }
 
         function inferVideoSlowMotionFromWebCodecs(context, currentSettings) {
-            const current = currentSettings || readVideoSlowMotionSettings();
-            if (!context?.highFrameRateSlowMotionIntent || current.factor > 1.001) {
+            const current = currentSettings || readVideoSlowMotionSettings({ resetAutoFactor: true });
+            if (current.mode !== 'auto' && current.factor > 1.001) {
                 return { settings: current, autoDetected: false };
             }
-            const nativeFps = Number(context.nativeFps || 0);
-            const selectedCaptureFps = Number(document.getElementById('videoAnalysisFpsSelect')?.value || 0);
-            // 120/240fpsの明示選択がある場合だけ自動補正する。
-            // 非表示入力の初期値だけで倍率を決めると、120fps素材を240fpsとして扱う危険がある。
+            const nativeFps = Number(context?.nativeFps || 0);
+            const selectedCaptureFps = Number(document.getElementById('videoAnalysisFpsSelect')?.value || Params.targetFps || 0);
+            // 解析FPSで120/240fpsが選ばれており、動画コンテナ再生fpsが30/60fps（スロー保存動画）の場合は自動で実時間倍率を算出する。
+            // コンテナ自体が既に120/240fpsの実時間PTSを持つ場合（selectedCaptureFps <= nativeFps * 1.5）は等倍(1x)のまま維持する。
             const captureFps = selectedCaptureFps >= 120 ? clamp(selectedCaptureFps, 120, 960) : NaN;
-            if (!Number.isFinite(nativeFps) || nativeFps <= 0 || !Number.isFinite(captureFps) || captureFps < 120 || captureFps <= nativeFps * 1.5) {
-                return { settings: current, autoDetected: false, needsCaptureFps: true };
+            if (!Number.isFinite(nativeFps) || nativeFps <= 0 || nativeFps > 65 || !Number.isFinite(captureFps) || captureFps < 120 || captureFps <= nativeFps * 1.5) {
+                if (current.mode === 'auto') {
+                    Params.videoSlowMotionFactor = 1;
+                    return { settings: updateVideoSlowMotionUi({ resetAutoFactor: true }), autoDetected: false };
+                }
+                return { settings: current, autoDetected: false, needsCaptureFps: !!context?.highFrameRateSlowMotionIntent };
             }
 
             const rawFactor = captureFps / nativeFps;
@@ -23275,11 +23329,20 @@ service cloud.firestore {
             const factor = Math.abs(knownFactor - rawFactor) / knownFactor <= 0.12
                 ? knownFactor
                 : clamp(rawFactor, 1, 16);
-            const select = document.getElementById('videoSlowMotionSelect');
             const captureInput = document.getElementById('videoCaptureFpsInput');
             const playbackInput = document.getElementById('videoPlaybackFpsInput');
             if (captureInput) captureInput.value = String(Math.round(captureFps));
             if (playbackInput) playbackInput.value = String(Math.max(1, Math.round(nativeFps)));
+            if (current.mode === 'auto') {
+                Params.videoSlowMotionFactor = factor;
+                const settings = updateVideoSlowMotionUi();
+                return {
+                    settings,
+                    autoDetected: true,
+                    message: `スロー動画を自動換算: ${Math.round(captureFps)}fps撮影（動画${Math.round(nativeFps)}fps再生 → 実時間÷${settings.factor.toFixed(settings.factor % 1 ? 2 : 0)}）`
+                };
+            }
+            const select = document.getElementById('videoSlowMotionSelect');
             if (select) select.value = [2, 4, 8].includes(factor) ? String(factor) : 'custom';
             const settings = updateVideoSlowMotionUi();
             return {
@@ -23940,7 +24003,7 @@ service cloud.firestore {
                 return;
             }
             applyCalibrationInputs();
-            let slowSettings = updateVideoSlowMotionUi();
+            let slowSettings = updateVideoSlowMotionUi({ resetAutoFactor: true });
             if (!AppState.poseLandmarker) {
                 safeText('videoAnalysisStatus', window.crossOriginIsolated ? 'Pose Landmarker準備中' : '互換AI準備中');
                 AppState.poseLandmarker = null;
@@ -25899,6 +25962,7 @@ service cloud.firestore {
             Params.targetFps = clamp(Number(e.target.value || 60), 30, 240);
             const globalFps = document.getElementById('paramTargetFps');
             if (globalFps) globalFps.value = String(Params.targetFps);
+            updateVideoSlowMotionUi({ resetAutoFactor: true });
             applyCalibrationInputs();
             updateVideoDiagnostics(AppState.videoDiagnostics || { empty: true });
         });
